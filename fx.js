@@ -75,7 +75,7 @@ window.Fx = (() => {
     /** 書いた文字が上へ動いて1行になり、チェックが書かれる（061・161） */
     got(li) { buzz(8); go(li, [{ transform: 'translateY(46px)', opacity: .2 }, { transform: 'none', opacity: 1 }], { duration: 240, easing: OUT }); go(li?.querySelector('i'), [{ transform: 'scale(.3)' }, { transform: 'scale(1.2)', offset: .6 }, { transform: 'none' }], { duration: 320, delay: 120, fill: 'backwards' }); go(li?.querySelector('svg'), [{ strokeDasharray: 24, strokeDashoffset: 24 }, { strokeDasharray: 24, strokeDashoffset: 0 }], { duration: 240, delay: 200, fill: 'backwards', easing: 'ease-out' }); },
     /** VINIX がはねて、吹き出しが入れかわる */
-    tell(box) { go(box?.querySelector('.vx'), [{ transform: 'none' }, { transform: 'scale(1.1,.88)', offset: .2 }, { transform: 'translateY(-12px) scale(.96,1.05)', offset: .55 }, { transform: 'none' }], { duration: 300, easing: 'ease-out' }); go(box?.querySelector('.bub'), [{ transform: 'scale(.9)', opacity: .2 }, { transform: 'none', opacity: 1 }], { duration: 300, easing: SPRING }); },
+    tell(box) { go(box?.querySelector('.vx'), [{ transform: 'none' }, { transform: 'scale(1.06,.9)', offset: .25 }, { transform: 'scale(.97,1.07)', offset: .6 }, { transform: 'none' }], { duration: 300, easing: 'ease-out' }); go(box?.querySelector('.bub'), [{ transform: 'scale(.9)', opacity: .2 }, { transform: 'none', opacity: 1 }], { duration: 300, easing: SPRING }); },
     /** 横にさっと払ったら fn */
     flick(root, sel, fn) { let x = null, y = 0; root.addEventListener('pointerdown', (e) => { x = e.target.closest(sel) ? e.clientX : null; y = e.clientY; }); root.addEventListener('pointerup', (e) => { if (x !== null && Math.abs(e.clientX - x) > 36 && Math.abs(e.clientY - y) < 40) fn(); x = null; }); },
     /** 登録できた：真ん中に丸が浮かび、チェックが書かれて消える（070・160 の考え方） */

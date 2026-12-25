@@ -265,7 +265,7 @@
     if (Net.read('fest', '') === M.T) return;
     Net.write('fest', M.T); hush();
     const f = document.createElement('div'), { n } = streak(), d = fin().length, more = rest(); f.id = 'fest'; f.setAttribute('role', 'dialog'); f.setAttribute('aria-modal', 'true'); f.setAttribute('aria-labelledby', 'ft');
-    f.innerHTML = `<div class="fest">${vx('joy')}<h1 id="ft">今日の分、<br>ぜんぶ終わったモ〜〜！</h1><div class="g2"><div class="stat s1"><small>終わった</small><b>${d}</b></div><div class="stat s2"><small>れんぞく</small><b>${n}</b></div></div>${more ? `<p>あと${more}件、整理するモ〜〜？</p>` : ''}</div>${more ? '<button class="btn go" data-a="festgo">整理する</button><button class="btn" data-a="fest">今日はおしまい</button>' : '<button class="btn go" data-a="fest">つづける</button>'}`;
+    f.innerHTML = `<div class="fest"><h1 id="ft">今日の分、<br>ぜんぶ終わったモ〜〜！</h1>${vx('joy')}<div class="g2"><div class="stat s1"><small>終わった</small><b>${d}</b></div><div class="stat s2"><small>れんぞく</small><b>${n}</b></div></div>${more ? `<p>あと${more}件、整理するモ〜〜？</p>` : ''}</div>${more ? '<button class="btn go" data-a="festgo">整理する</button><button class="btn" data-a="fest">今日はおしまい</button>' : '<button class="btn go" data-a="fest">つづける</button>'}`;
     $('#phone').append(f); for (const s of ['#view', '#tabs']) $(s).inert = true; f.querySelectorAll('.stat b').forEach((b, k) => Fx.count(b, [d, n][k])); f.querySelector('button').focus({ preventScroll: true });
   };
   const finish = (a) => {
