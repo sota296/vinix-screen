@@ -1,7 +1,7 @@
 /* 試しのあいだだけ画面に足す：開く速さ、保存の速さ、キーボードの高さ、閉じた時刻を入口に送る。中身や名前は送らない。 */
 (() => {
-  /* クリスマス版をゆっくり見てもらうため、試し用の画面だけ 12/27 まで着たままにする（本番は 12/25 まで） */
-  if (Date.now() < Date.parse('2026-12-28T00:00:00+09:00')) View.M.season = 'xmas';
+  /* お正月版を先に見てもらうため、試し用の画面だけ今から 1/7 まで着せておく（本番は 1/1〜1/7 だけ） */
+  if (Date.now() < Date.parse('2027-01-08T00:00:00+09:00')) View.M.season = 'newyear';
   const id = () => Net.read('d', ''), log = [], vv = window.visualViewport, full = vv.height, real = window.fetch;
   const mark = (s) => log.push(Math.round(performance.now()) + ' ' + s);
   const send = () => { if (!log.length || !id()) return; const n = new Date().toISOString().slice(11, 23) + ' | ' + log.splice(0).join(' | '); navigator.sendBeacon(`https://script.google.com/macros/s/${id()}/exec?s=1`, new Blob([JSON.stringify({ op: 'note', n })], { type: 'text/plain' })); };

@@ -53,7 +53,7 @@ window.View = (() => {
   const VX = { wave: 425, joy: 404, rest: 410 };
   /* 季節の着せかえ。[名前, 始まり, 終わり, 絵の高さ]。日本の日付で自動で変わる。絵（vx-名前-ポーズ.webp）ができた季節から足す。
      決めた期間：お正月 1/1〜1/7、桜 3/25〜4/7、夏 7/20〜8/31、ハロウィン 10/25〜10/31、クリスマス 12/18〜12/25 */
-  const SEASONS = [['xmas', '12-18', '12-25', VX]];
+  const SEASONS = [['newyear', '01-01', '01-07', VX], ['xmas', '12-18', '12-25', VX]];
   const season = () => SEASONS.find((s) => (M.season ? s[0] === M.season : M.T.slice(5) >= s[1] && M.T.slice(5) <= s[2]));
   const pic = (mood, s = season()) => `vx-${s ? s[0] + '-' : ''}${mood}.webp`;
   const vx = (mood = 'wave', s = season()) => `<img class="vx ${mood}${s ? ' ' + s[0] : ''}" src="${pic(mood, s)}" width="420" height="${(s ? s[3] : VX)[mood]}" alt="" draggable="false">`;
