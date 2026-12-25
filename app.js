@@ -21,6 +21,10 @@
   const mark = () => { if (!M.at || dayOf(M.at) !== M.T) return; const on = fin().length > 0; if (on === M.days.includes(M.T)) return; M.days = M.days.filter((d) => d !== M.T).concat(on ? [M.T] : []).slice(-400); Net.write('days', M.days); };
   const snap = () => { mark(); Net.write('hist', { T: M.T, h: M.hist.map((h) => ({ t: h.t, b: h.b, way: h.way, skip: h.skip, form: h.form, ms: h.ms, g: h.g })) }); Net.write('snap', { T: M.T, at: M.at, items: M.items, evs: M.evs, lists: M.lists, ask: M.ask }); };
 
+  /* 日が過ぎて、日付なしに戻ったもの。リストで一度見たら、次に開いたときは出さない（LINE がすぐ読み直すことがあるので、10分は残す） */
+  const saw = Net.read('saw', {}), backs = (r) => { M.back = (r.back || []).filter((b) => !(Date.now() - saw[b.i + b.d] > 6e5)).flatMap((b) => { const n = r.items.find((y) => y.i === b.i); return n ? [{ id: Net.localId(n), k: b.i + b.d }] : []; }); };
+  const sawBacks = () => { if (M.tab !== 'リスト' || M.list) return; const l = M.back.filter((b) => !saw[b.k]); if (!l.length) return; l.forEach((b) => { saw[b.k] = Date.now(); }); Object.keys(saw).sort((a, b) => saw[b] - saw[a]).slice(60).forEach((k) => delete saw[k]); Net.write('saw', saw); };
+
   /** 全部読み直す。保存待ちがあるあいだは、終わってから読む。 */
   async function load() {
     if (reading || Net.size()) { want = true; if (Net.size()) Net.flush(); return; }
@@ -32,7 +36,7 @@
       else {
         const held = new Set(M.items.filter((x) => x.hold).map((x) => x.id));
         M.items = r.items.map((n) => { const x = fromServer(n, Net.localId(n)); if (x.done && held.has(x.id)) x.hold = true; return x; });
-        M.lists = r.lists; if (M.list && !M.lists.some((l) => l.i === M.list)) M.list = null;
+        M.lists = r.lists; backs(r); if (M.list && !M.lists.some((l) => l.i === M.list)) M.list = null;
         if (M.sel) { M.sel = new Set([...M.sel].filter(find)); }
         Net.keepRefs(new Set(M.items.map((x) => x.id).concat(M.hist.flatMap((h) => h.b.map((q) => q[0])))));
         M.T = r.today; M.at = r.now; M.offline = false; M.stop = ''; loadedAt = Date.now(); mark();
@@ -84,7 +88,7 @@
     const html = V[M.tab](); if (html !== shown || t) { v.innerHTML = shown = html; reel(); } if (o && $('details')) $('details').open = true; v.scrollTop = t ? 0 : y;
     if (!t && $('#q')) { if (qv) { $('#q').value = qv; search(); } if (typing) $('#q').focus({ preventScroll: true }); }
     if (fk) v.querySelector(fk)?.focus({ preventScroll: true });
-    const n = rest(), bk = M.sel && M.tab === '整理';
+    sawBacks(); const n = rest(), bk = M.sel && M.tab === '整理';
     $('#bulk')?.remove(); $('nav').style.display = $('#add').style.display = bk ? 'none' : '';
     if (bk) {
       const i = E([...M.sel].join(','));
@@ -170,7 +174,7 @@
     (p.deleted !== q.deleted ? ['deleted'] : Object.keys(q)).forEach((k) => { if (p[k] !== q[k]) { from[k] = p[k]; to[k] = q[k]; } });
     /* 消すときは、名前・やる日・完了がこちらの知っているとおりかも確かめてもらう（Google や LINE で変わったものを消さない） */
     if (to.deleted) for (const k of ['title', 'due', 'done']) if (k !== 'title' || (p.title && p.title.trim() === p.title && p.title.length <= 500 && !/[\r\n]/.test(p.title))) from[k] = to[k] = p[k];
-    return Object.keys(to).length ? [{ k: 'change', id, from, to }] : [];
+    return Object.keys(to).length ? [{ k: 'change', id, from, to, ...(b?.wish && to.due ? { y: 1 } : {}) }] : []; // y：一言から日を決めた印。日が過ぎたら元のリストへ戻る
   };
   const restore = (l) => l.forEach(([id, x]) => {
     const k = M.items.findIndex((y) => y.id === id);
@@ -264,10 +268,10 @@
   /* 書きかけの名前や期限は、ほかのボタンを押したときも一緒に保存する */
   const take = (x) => { const d = M.drafts['task' + x.id]; if (!d || x.kl || x.rep) return; if (d.t.trim()) x.t = d.t.trim(); if (d.due && (d.due >= M.T || d.due === x.due)) x.due = d.due; else if (!d.due) delete x.due; };
   const nm = (a) => (a.length > 1 ? a.length + '件' : `「${M.drafts['task' + a[0]]?.t.trim() || find(a[0]).t}」`);
-  const setPlan = (i, v, f = 'plan') => {
+  const setPlan = (i, v, f = 'plan', wish) => {
     if (v && v < M.T) return bad('今日より前の日は選べないモ〜〜');
     const a = i.split(',').filter(find), d = v && (diff(v) < 2 ? dn(v) : md(v)); if (!a.length) return draw();
-    op(f === 'due' ? `${nm(a)}の期限を${d}に延ばしたモ〜〜` : v ? `${nm(a)}を${d}に入れたモ〜〜` : `${nm(a)}のやる日をなしにしたモ〜〜`, a, () => a.map(find).forEach((x) => { if (a.length === 1) take(x); x.where = 'my'; if (v) x[f] = v; else delete x[f]; if (f === 'plan') delete x.late; delete x.done; delete x.hold; delete x.hint; }));
+    op(f === 'due' ? `${nm(a)}の期限を${d}に延ばしたモ〜〜` : v ? `${nm(a)}を${d}に入れたモ〜〜` : `${nm(a)}のやる日をなしにしたモ〜〜`, a, () => a.map(find).forEach((x) => { if (a.length === 1) take(x); if (wish) x.wish = 1; x.where = 'my'; if (v) x[f] = v; else delete x[f]; if (f === 'plan') delete x.late; delete x.done; delete x.hold; delete x.hint; }));
   };
   const toList = (x, w) => { x.where = w; for (const k of ['due', 'plan', 'late', 'hint', 'done', 'hold']) delete x[k]; if (!x.kl) delete x.time; };
   /* 完了した行は、この画面を離れるまでその場に残す（下の行がずれて、押しまちがえるのを防ぐ） */
@@ -328,13 +332,13 @@
   const A = {
     fest() { $('#fest')?.remove(); for (const s of ['#view', '#tabs']) $(s).inert = false; },
     festgo() { A.fest(); M.tidy = TIDY.find((k) => cnt(G[k]())) || M.tidy; M.mode = 'one'; A.tab('整理'); },
-    tab(v) { const same = M.tab === v, o = ['今日', '整理', 'リスト', '精算'], dir = Math.sign(o.indexOf(v) - o.indexOf(M.tab)); pos[M.tab] = $('#view').scrollTop; M.tab = v; M.list = null; M.sel = null; settle(); draw(1); if (same) return; Fx.hop($('nav [aria-current] svg, nav [aria-pressed=true] svg')); $('#view').scrollTop = pos[v] || 0; Fx.page($('#view'), dir); Fx.pop($('nav [aria-current] svg')); },
+    tab(v) { const same = M.tab === v; if (!same && M.tab === 'リスト') M.back = []; const o = ['今日', '整理', 'リスト', '精算'], dir = Math.sign(o.indexOf(v) - o.indexOf(M.tab)); pos[M.tab] = $('#view').scrollTop; M.tab = v; M.list = null; M.sel = null; settle(); draw(1); if (same) return; Fx.hop($('nav [aria-current] svg, nav [aria-pressed=true] svg')); $('#view').scrollTop = pos[v] || 0; Fx.page($('#view'), dir); Fx.pop($('nav [aria-current] svg')); },
     span(v) { if (M.span === v) return; M.span = v; settle(); const w = $('.sw'), was = w && getComputedStyle(w).getPropertyValue('--at'); draw(); slide(was); [...$('#view').children].slice([...$('#view').children].indexOf($('.sw')) + 1).forEach((e) => Fx.page(e, v === '今日' ? -1 : 1)); },
     tidy(v) { const y = $('.seg') && $('#view').scrollTop; M.tab = '整理'; M.tidy = v; M.sel = null; settle(); draw(1); if (y) $('#view').scrollTop = Math.min(y, $('.stk').offsetTop); },
     selall() { M.sel = new Set(G[M.tidy]().filter((x) => !x.done).map((x) => x.id)); draw(); },
     all() { M.all = true; draw(); }, mode() { settle(); M.mode = M.mode === 'one' ? 'list' : 'one'; M.sel = null; draw(); }, select() { M.sel = M.sel ? null : new Set(); draw(); },
     tick(v) { M.sel.has(v) ? M.sel.delete(v) : M.sel.add(v); draw(); }, bdone(v, e) { finish(e.dataset.i.split(',')); }, list(v) { settle(); M.list = v || null; draw(1); },
-    sheet(v, e) { open(e.id === 'add' && M.tab === '精算' ? 'pay' : v, e.dataset.i, e.dataset.w); }, hide, undo,
+    sheet(v, e) { open(e.id === 'add' && M.tab === '精算' ? 'pay' : v, e.dataset.i, e.dataset.w); if (M.sh && e.dataset.y) M.sh.y = 1; }, hide, undo,
     lap() { const q = new Set(G[M.tidy]().map((x) => x.id)); M.skip = M.skip.filter((i) => !q.has(i)); M.front = null; draw(); Fx.back('right'); },
     retry() { const h = redo; redo = null; if (!h) return; const c = h.c.filter(([id]) => find(id)); if (!c.length) return; op('もう一度、保存するモ〜〜', c.map((q) => q[0]), () => c.forEach(([id, to]) => { const x = find(id); if (to.deleted) { M.items = M.items.filter((y) => y !== x); return; } if ('list' in to) x.where = to.list; if (to.title) x.t = to.title; if ('due' in to) { to.due ? x.plan = to.due : delete x.plan; } if ('deadline' in to) { to.deadline ? x.due = to.deadline : delete x.due; } if ('done' in to) { to.done ? x.done = hm(Date.now()) : delete x.done; } if ('what' in to) x.what = to.what; })); },
     done(v) {
@@ -343,7 +347,7 @@
       const k = M.hist.findIndex((h) => h.run === true && h.b.length < 2 && h.b[0][0] === v); if (x.hold && k >= 0 && chain(k).length < 2) return undo(k);
       op(`「${x.t}」を未完了に戻したモ〜〜`, [v], () => { delete x.done; delete x.hold; });
     },
-    plan(v, e) { if (e.getAttribute('aria-pressed') === 'true' && !M.drafts['task' + e.dataset.i]) return hide(); setPlan(e.dataset.i, v, e.dataset.f); },
+    plan(v, e) { if (e.getAttribute('aria-pressed') === 'true' && !M.drafts['task' + e.dataset.i]) return hide(); setPlan(e.dataset.i, v, e.dataset.f, e.dataset.y || M.sh?.y); },
     save(v, e) {
       const x = find(e.dataset.i), t = $('#tn').value.trim(), d = $('#td').value; if (!x) return hide();
       if (!t) return bad('名前を書いてモ〜〜', '#tn'); if (d && d < M.T && d !== x.due) return bad('期限は今日からあとの日にしてモ〜〜', '#td');

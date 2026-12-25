@@ -5,7 +5,7 @@ window.View = (() => {
   /* 日付は、どこにいても日本の日付で数える */
   const jst = (ms) => new Date(ms + 324e5), iso = (d) => d.toISOString().slice(0, 10);
   const dayOf = (ms) => iso(jst(ms)), hm = (ms) => { const d = jst(ms); return d.getUTCHours() + ':' + pad(d.getUTCMinutes()); };
-  const M = { span: '今日', T: dayOf(Date.now()), items: [], evs: [], lists: [], ask: false, hist: [], tab: '今日', tidy: 'Inbox', list: null, skip: [], sel: null, mode: 'one', all: false, sh: null, drafts: {}, offline: false, loading: true, at: 0, days: [], peak: 0, by: '', tells: [], ti: 0, front: null, waiting: 0, stop: '' };
+  const M = { span: '今日', T: dayOf(Date.now()), items: [], evs: [], lists: [], ask: false, hist: [], tab: '今日', tidy: 'Inbox', list: null, skip: [], sel: null, mode: 'one', all: false, sh: null, drafts: {}, offline: false, loading: true, at: 0, days: [], peak: 0, by: '', tells: [], ti: 0, back: [], front: null, waiting: 0, stop: '' };
   const num = (s) => Date.parse(s + 'T00:00:00Z'), diff = (s) => Math.round((num(s) - num(M.T)) / 864e5), day = (n) => iso(new Date(num(M.T) + n * 864e5));
   const md = (s) => { const d = new Date(num(s)); return `${d.getUTCMonth() + 1}/${d.getUTCDate()}(${'日月火水木金土'[d.getUTCDay()]})`; };
   const dn = (s) => ({ 0: '今日', 1: '明日' }[diff(s)] ?? md(s));
@@ -93,7 +93,13 @@ window.View = (() => {
   const tells = () => { const ok = new Map(kept().map((x) => [x.id, x])); return M.tells.map((i, n) => ({ x: ok.get(i), n })).filter((q) => q.x); };
   const words = (x) => {
     const n = name(x.where), k = LIKE[n] || Object.values(LIKE).find((v) => v.endsWith('|' + n)), end = /[ぁ-ん。！!？?…]$/.test(x.t);
-    return `<button class="bub" data-a="sheet" data-v="date" data-i="${E(x.id)}"><b>${E(x.t)}</b><span>${k && !end ? k.replace('|', '') + 'って言ってた' : k ? 'って言ってた' : '、覚えてる'}モ〜〜</span>${ic('today')}<i class="sr">日を決める</i></button>`;
+    return `<button class="bub" data-a="sheet" data-v="date" data-y="1" data-i="${E(x.id)}"><b>${E(x.t)}</b><span>${k && !end ? k.replace('|', '') + 'って言ってた' : k ? 'って言ってた' : '、覚えてる'}モ〜〜</span>${ic('today')}<i class="sr">日を決める</i></button>`;
+  };
+  /** 日が過ぎて、日付なしに戻ったもの。期限のあるものは、リストに戻さず、やる日だけ外してある */
+  const backs = () => {
+    const l = M.back.map((b) => find(b.id)).filter((x) => x && !x.done && !x.plan); if (!l.length) return '';
+    const say = (x) => (x.where === 'my' ? 'のやる日を外したモ〜〜' : 'を日付なしに戻したモ〜〜'), go = (x) => `<button class="plain" data-a="plan" data-f="plan" data-y="1" data-i="${E(x.id)}" data-v="${M.T}">今日やる</button>`;
+    return `<div class="off back" role="status">${l.length < 2 ? `<span>「${E(l[0].t)}」${say(l[0])}</span>${go(l[0])}` : `<span>${l.length}件${l.some((x) => x.where === 'my') ? 'のやる日を外したモ〜〜' : 'を日付なしに戻したモ〜〜'}</span><ul>${l.map((x) => `<li><span>${E(x.t)}</span>${go(x)}</li>`).join('')}</ul>`}</div>`;
   };
   const tell = () => {
     const a = tells();
@@ -157,7 +163,7 @@ window.View = (() => {
         const a = live().filter((x) => x.where === M.list), n = E(name(M.list));
         return banner() + `<div class="top" style="align-items:center"><button class="plain" data-a="list" data-v="" style="flex:1;display:flex;align-items:center;margin:8px 0 0 -8px">${ic('back')}リスト</button>${tools()}</div><div style="padding:4px 4px 16px"><h1>${n}</h1></div>` + (a.length ? `<ul class="card">${a.map((x) => row(x)).join('')}</ul>` : '<div class="card none">まだ何もないモ〜〜</div>') + `<button class="btn" style="margin-top:14px" data-a="sheet" data-v="add" data-w="${E(M.list)}">追加</button>`;
       }
-      return top('リスト', '', '') + tell() + `<input type="search" id="q" aria-label="リストとタスクを探す" placeholder="リストとタスクを探す" autocomplete="off"><div id="res"></div><div id="ls"><ul class="card">${M.lists.map((l) => link(E(l.n), cnt(live().filter((y) => y.where === l.i)), 'list', l.i)).join('')}</ul><button class="btn" style="margin-top:14px" data-a="sheet" data-v="newlist">新しいリスト</button></div>`;
+      return top('リスト', '', '') + backs() + tell() + `<input type="search" id="q" aria-label="リストとタスクを探す" placeholder="リストとタスクを探す" autocomplete="off"><div id="res"></div><div id="ls"><ul class="card">${M.lists.map((l) => link(E(l.n), cnt(live().filter((y) => y.where === l.i)), 'list', l.i)).join('')}</ul><button class="btn" style="margin-top:14px" data-a="sheet" data-v="newlist">新しいリスト</button></div>`;
     },
     精算() {
       const a = live().filter((x) => x.where === 'pay'), f = DIR[M.by] ? M.by : '', rest = a.filter((x) => !x.who && !f), at = (x) => (x.reg ? `${+x.reg.slice(5, 7)}/${+x.reg.slice(8)}` : '');

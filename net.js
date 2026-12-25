@@ -97,7 +97,7 @@ window.Net = (() => {
     const q = part[0];
     if (q.k === 'change') {
       const known = part.filter((p) => ref[p.id]);
-      const r = known.length ? (await ask({ op: 'change', items: known.map((p) => ({ i: ref[p.id].i, l: ref[p.id].l, from: real(p.from), to: real(p.to) })) })).r : [];
+      const r = known.length ? (await ask({ op: 'change', items: known.map((p) => ({ i: ref[p.id].i, l: ref[p.id].l, from: real(p.from), to: real(p.to), ...(p.y ? { y: 1 } : {}) })) })).r : [];
       return part.map((p) => { const n = known.indexOf(p); return { q: p, id: p.id, r: n < 0 ? { s: 'gone', n: null } : r[n] }; });
     }
     if (q.k === 'mklist') {
