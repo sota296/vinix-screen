@@ -1,6 +1,6 @@
 /* 1枚画面の動き（SPEC-006）。すべての変更は op() を通り、先に画面を変えてから保存する。 */
 (() => {
-  const { M, V, S, G, E, ic, cnt, rest, TIDY, addOpts, gotRows, paySay, payText, kept, sub, row, score, DIR, vx, streak, fin, live, find, name, day, dayOf, hm, md, dn, diff, yen } = View;
+  const { M, V, S, G, E, ic, cnt, rest, TIDY, kindOf, chips, gotRows, chain, hx, payText, kept, sub, row, score, DIR, vx, streak, fin, live, find, name, day, dayOf, hm, md, dn, diff, yen } = View;
   const $ = (s) => document.querySelector(s), clone = (o) => JSON.parse(JSON.stringify(o));
   let again = null, told = Net.read('told', []), back, tId, lock = 0, pos = {}, redo = null, loadedAt = 0, reading = false, want = false;
   M.drafts = Net.read('draft', {});
@@ -19,7 +19,7 @@
   const evFrom = (e, n) => ({ id: e.id || 'ev' + n, t: e.t, d: dayOf(e.s), a: e.s, z: e.e, s: hm(e.s), e: hm(e.e), k: e.k || '', place: PLACE[e.k] || e.place || '', go: e.go ? hm(e.go) : '', from: e.from, back: e.back });
   /** れんぞく記録（端末に置く）。今日の分を戻したら、今日の印も消える。 */
   const mark = () => { if (!M.at || dayOf(M.at) !== M.T) return; const on = fin().length > 0; if (on === M.days.includes(M.T)) return; M.days = M.days.filter((d) => d !== M.T).concat(on ? [M.T] : []).slice(-400); Net.write('days', M.days); };
-  const snap = () => { mark(); Net.write('hist', { T: M.T, h: M.hist.map((h) => ({ t: h.t, b: h.b, way: h.way, skip: h.skip, form: h.form })) }); Net.write('snap', { T: M.T, at: M.at, items: M.items, evs: M.evs, lists: M.lists, ask: M.ask }); };
+  const snap = () => { mark(); Net.write('hist', { T: M.T, h: M.hist.map((h) => ({ t: h.t, b: h.b, way: h.way, skip: h.skip, form: h.form, ms: h.ms, g: h.g })) }); Net.write('snap', { T: M.T, at: M.at, items: M.items, evs: M.evs, lists: M.lists, ask: M.ask }); };
 
   /** 全部読み直す。保存待ちがあるあいだは、終わってから読む。 */
   async function load() {
@@ -54,7 +54,7 @@
   let tEnd; document.addEventListener('pointerdown', () => { clearTimeout(tEnd); touching = true; }, true); // すぐつかみ直したときに、前の指の「離した」で描き直さない
   for (const n of ['pointerup', 'pointercancel']) document.addEventListener(n, () => { clearTimeout(tEnd); tEnd = setTimeout(() => { touching = false; if (later) { later = false; redraw(); } }, 420); }, true);
   /* LINE は開いてすぐ1回、画面を読み直すことがある。どこを見ていたかを覚えて、続きから出す。 */
-  const UI = 'vinix.ui', keepUi = () => { try { sessionStorage.setItem(UI, JSON.stringify({ at: Date.now(), tab: M.tab, span: M.span, tidy: M.tidy, mode: M.mode, list: M.list, sh: M.sh && ['add', 'pay'].includes(M.sh.n) && !M.sh.i ? M.sh.n : null })); } catch { /* 覚えられなくても動く */ } };
+  const UI = 'vinix.ui', keepUi = () => { try { sessionStorage.setItem(UI, JSON.stringify({ at: Date.now(), tab: M.tab, span: M.span, tidy: M.tidy, mode: M.mode, list: M.list, sh: M.sh?.n === 'add' ? (M.sh.w === 'pay' ? 'pay' : 'add') : null })); } catch { /* 覚えられなくても動く */ } };
   const lastUi = () => { try { const u = JSON.parse(sessionStorage.getItem(UI)); return u && Date.now() - u.at < 60000 ? u : null; } catch { return null; } };
   /** VINIX が思い出すものを選ぶ。全部をひとまわりするまで、同じものは出さない。 */
   function pick() {
@@ -84,11 +84,14 @@
     if (!n) em?.remove(); else if (!em) { nav.children[2].insertAdjacentHTML('beforeend', `<em aria-label="${n}件">${n}</em>`); Fx.pop(nav.querySelector('em')); } else if (em.textContent !== String(n)) { em.textContent = n; em.setAttribute('aria-label', n + '件'); Fx.pop(em); }
     v.querySelectorAll('.chk input').forEach((x) => { x.checked = !!find(x.dataset.v)?.done; });
     const g = v.querySelector('.gauge b'); if (g) { if (wide && wide !== g.style.width) Fx.bar(g, wide); wide = g.style.width; }
-    $('#toast').classList.toggle('up', M.tab === '整理' && M.mode === 'one');
   }
   const hush = () => { clearTimeout(tId); $('#toast').hidden = true; };
-  const toast = (m, b, ms = 8000) => { const t = $('#toast'), [a, c] = m.split('|'); t.innerHTML = `<span>${E(a)}${c ? `<small>${E(c)}</small>` : ''}</span>${b || ''}`; t.hidden = false; Fx.rise(t); clearTimeout(tId); tId = setTimeout(hush, b === UN && M.tab === '整理' && M.mode === 'one' ? 3000 : ms); };
-  const UN = '<button data-a="undo" data-v="0">元に戻す</button>';
+  /* 大きい1行目に起きたこと、小さい2行目にどれのことか。場所はどのタブでも同じ。 */
+  const toast = (m, b, ms = 6000) => {
+    const t = $('#toast'), q = m.includes('|') ? null : /^(「.+?」)(?:を|は|の|、)?(.+)$/.exec(m), [a, c] = q ? [q[2], q[1]] : m.split('|');
+    t.innerHTML = `<span>${E(a)}${c ? `<small>${E(c)}</small>` : ''}</span>${b ? hx(b) : ''}`; t.hidden = false; Fx.rise(t); clearTimeout(tId); tId = setTimeout(hush, b === UN && M.tab === '整理' && M.mode === 'one' ? 4000 : ms);
+  };
+  const UN = '<button data-a="undo" data-v="0">元に戻す</button>', ALL = '<button data-a="undo" data-v="0" data-f="g">まとめて戻す</button>';
 
   const drawSheet = (stay) => {
     const [t, b] = S[M.sh.n](M.sh.i ? find(M.sh.i.split(',')[0]) : undefined, M.sh.i || ''), s = $('#sheet');
@@ -99,41 +102,45 @@
     let k; if (n.startsWith('trip:')) { [, k] = n.split(':'); i = n.slice(6 + k.length); n = 'trip'; }
     const x = i ? find(i.split(',')[0]) : undefined;
     if (i && !x) return draw();
-    const swap = M.sh && !i && !M.sh.i && ['add', 'pay'].includes(n) && ['add', 'pay'].includes(M.sh.n), typing = swap && /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName);
+    if (n === 'pay' && !i) { n = 'add'; w = 'pay'; }
     if (!M.sh) back = document.activeElement;
     const d = M.drafts.add, ok = (v) => v === 'inbox' || v === 'my' || M.lists.some((l) => l.i === v);
-    M.sh = { n, i, k, text: d?.t || '', w: w || (M.tab === 'リスト' && M.list) || (ok(d?.w) ? d.w : 'inbox'), plan: d?.plan >= M.T ? d.plan : '', dl: d?.dl >= M.T ? d.dl : '', got: (swap && M.sh.got) || [], fix: null, f: n === 'pay' ? (x ? { ...x } : M.drafts.pay || { dir: '請求', who: '', what: '', put: '' }) : null };
+    M.sh = { n, i, k, text: d?.t || '', w: w || (M.tab === 'リスト' && M.list) || (ok(d?.w) ? d.w : 'inbox'), plan: d?.plan >= M.T ? d.plan : '', dl: d?.dl >= M.T ? d.dl : '', got: [], fix: null, pick: '', open: -1, f: x ? { ...x } : { dir: '請求', who: '', what: '', put: '', ...M.drafts.pay } };
     clearTimeout(bye); $('#shade').classList.remove('bye'); $('#shade').hidden = false; for (const s of ['#view', '#tabs']) $(s).inert = true;
-    hush(); drawSheet(swap); $('#sheet').classList.toggle('low', n === 'add' || (n === 'pay' && !i)); if (n === 'add') words();
+    hush(); drawSheet(); $('#sheet').classList.toggle('low', n === 'add'); if (n === 'add') words();
     /* ＋を押したら、そのまま書きはじめられるように、同時にキーボードを出す */
-    if ((!i && !quiet && ['add', 'pay'].includes(n)) || typing) $('#ad, #who').focus({ preventScroll: true }); keepUi();
+    if (n === 'add' && !quiet) field()?.focus({ preventScroll: true }); keepUi();
   };
   const hide = (e) => { const got = M.sh?.got?.length, sd = $('#shade'); if (got && e !== false) said(); sd.classList.add('bye'); clearTimeout(bye); bye = setTimeout(() => { sd.hidden = true; $('#sheet').innerHTML = ''; }, 210); M.sh = null; keepUi(); for (const s of ['#view', '#tabs']) $(s).inert = false; if (back?.isConnected) back.focus?.({ preventScroll: true }); };
+  /** いま書く欄 */
+  const field = () => $(M.sh.w === 'pay' ? '#who' : '#ad');
+  /** 続けてやったひとまとまりの件数 */
+  const many = (g) => new Set(M.hist.filter((x) => x.g === g).flatMap((x) => x.b.map((q) => q[0]))).size;
   /** 追加を閉じたとき：まとめて知らせて、まとめて戻せる */
-  const said = () => { Fx.check(); const h = M.hist[0]; if (h?.run === 'add') toast(`${h.t}モ〜〜`, UN); };
-  const addKeep = () => { if (M.sh.fix) return; const t = $('#ad').value; keep('add', t ? { t, w: M.sh.w, plan: M.sh.plan, dl: M.sh.dl } : null); };
+  const said = () => { Fx.check(); const h = M.hist[0]; if (h?.run === 'add') { const n = many(h.g); n > 1 ? toast(`${n}件を入れたモ〜〜`, ALL) : toast(`${h.t}モ〜〜`, UN); } };
+  const addKeep = () => { if (M.sh.fix) return; const t = $('#ad').value; keep('add', t ? { t, w: M.sh.w === 'pay' ? 'inbox' : M.sh.w, plan: M.sh.plan, dl: M.sh.dl } : null); };
   /* 「今日 牛乳を買う」「明日 …」：先頭の言葉と空白を、やる日として読む。札を押すと、書いたとおりの文字に戻る。 */
   const DAY = /^(今日|明日)[ \u3000\t]+(\S.*)$/;
   const line = () => { const s = $('#ad').value.trim().replace(/\s*\n\s*/g, ' '), m = !M.sh.raw && DAY.exec(s); return m ? { t: m[2], day: m[1], plan: m[1] === '今日' ? M.T : day(1) } : { t: s }; };
-  /** 札と行き先の印を、いまの中身に合わせる。日付えらびが開いている間も、欄を作り直さない。 */
+  /** 札と行き先の印を、いまの中身に合わせる。書く欄には触れない（キーボードを閉じないため）。 */
+  let was = '';
   const words = () => {
     const s = M.sh; if (!$('#ad')) return;
     if (s.raw && !DAY.test($('#ad').value.trim())) s.raw = false;
-    const a = line(), w = a.day ? 'my' : s.w, plan = a.day ? a.plan : s.plan, sw = $('#ak .sw'), bs = sw ? [...sw.querySelectorAll('button')] : [];
-    bs.forEach((b, k) => { const on = b.textContent === (w === 'inbox' ? 'Inbox' : w === 'my' ? 'タスク' : 'リスト'); b.setAttribute('aria-pressed', on); if (on) sw.style.setProperty('--at', k); });
-    document.querySelectorAll('#ak [data-a=aplan]').forEach((b) => { const on = w === 'my' && b.dataset.v === plan; if (on && a.day && b.getAttribute('aria-pressed') !== 'true') { Fx.pop(b); Fx.buzz(8); } b.setAttribute('aria-pressed', on); });
-    for (const [q, v, t] of [['#pld', diff(plan || M.T) > 1 ? plan : '', '日付'], ['#ddl', s.dl, '期限']]) { const e = $(q); if (!e) continue; if (e.value !== (v || '')) e.value = v || ''; e.parentNode.dataset.on = !!v; e.previousElementSibling.textContent = v ? (q === '#ddl' ? '期限 ' : '') + dn(v) : t; }
-    $('#ad').parentNode.classList.toggle('fix', !!s.fix); $('#got').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.v === s.fix));
+    const pay = s.w === 'pay', a = line(), w = !pay && a.day ? 'my' : s.w, sw = $('#ak .sw'), ch = $('#ch'), html = pay ? was : chips(w, a.day ? a.plan : s.plan, s.dl, s.pick);
+    [...sw.querySelectorAll('button')].forEach((b, k) => { const on = b.dataset.v === kindOf(w); b.setAttribute('aria-pressed', on); if (on) sw.style.setProperty('--at', k); });
+    if (html !== was || !ch.firstChild) { const x = ch.scrollLeft, k = ch.dataset.k; ch.innerHTML = was = html; ch.dataset.k = w + s.pick; ch.scrollLeft = k === ch.dataset.k ? x : 0; if (k !== ch.dataset.k) Fx.page(ch, 1); const on = !s.pick && ch.querySelector('[aria-pressed=true]:last-of-type'); if (on) ch.scrollLeft = 999; if (a.day && !s.pick) Fx.pop(ch.querySelector('[aria-pressed=true]')); }
+    $('#fa').classList.toggle('fix', !!s.fix && !pay); $('#fp').classList.toggle('fix', !!s.fix && pay); $('#got').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.v === s.fix));
   };
-  const opts = () => { const was = $('#ak .sw')?.style.getPropertyValue('--at'); $('#ak').innerHTML = addOpts(); slide(was, $('#ak .sw')); bad(''); addKeep(); words(); };
   const bad = (m, f) => { if ($('#er')) { $('#er').textContent = m; if (m && f) Fx.shake($('#er')); } if (f && $(f)) $(f).focus(); };
 
-  /** 精算の画面：書いたことを覚えて、ボタンの文を合わせる */
+  /** 精算：書いたことを覚えて、印を合わせる。ボタンの文は変えない。 */
   const form = () => {
-    const f = M.sh.f, w = $('#who').value.trim(); Object.assign(f, { who: $('#who').value, what: $('#what').value, put: $('#amt').value }); if (!M.sh.i) { keep('pay', { dir: f.dir, who: f.who, what: f.what, put: f.put }); $('#pb').textContent = paySay(f); }
-    document.querySelectorAll('#sheet [data-a=dir]').forEach((b) => { const d = b.dataset.v; b.setAttribute('aria-pressed', d === f.dir); b.textContent = (w ? w + (d === '請求' ? 'から' : 'に') : '') + DIR[d]; });
+    const f = M.sh.f; Object.assign(f, { who: $('#who').value, what: $('#what').value, put: $('#amt').value }); if (!M.sh.i && !M.sh.fix) keep('pay', { dir: f.dir, who: f.who, what: f.what, put: f.put });
+    document.querySelectorAll('#sheet [data-a=dir]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.v === f.dir)); $('#sheet .sw.dir').style.setProperty('--at', f.dir === '請求' ? 0 : 1);
     $('#sheet .un').setAttribute('aria-pressed', !f.put.trim());
   };
+  const fill = (f) => { Object.assign(M.sh.f, f); $('#who').value = f.who; $('#what').value = f.what; $('#amt').value = f.put; form(); };
 
   /* ---- 変える ---- */
   const st = (x) => (!x ? { deleted: true } : { deleted: false, list: x.where, title: x.t, due: x.plan || '', deadline: x.due || '', done: !!x.done, ...(x.where === 'pay' ? { what: x.what || '' } : {}) });
@@ -141,6 +148,8 @@
   const change = (id, a, b) => {
     const p = st(a), q = st(b), from = {}, to = {};
     (p.deleted !== q.deleted ? ['deleted'] : Object.keys(q)).forEach((k) => { if (p[k] !== q[k]) { from[k] = p[k]; to[k] = q[k]; } });
+    /* 消すときは、名前・やる日・完了がこちらの知っているとおりかも確かめてもらう（Google や LINE で変わったものを消さない） */
+    if (to.deleted) for (const k of ['title', 'due', 'done']) if (k !== 'title' || (p.title && p.title.trim() === p.title && p.title.length <= 500 && !/[\r\n]/.test(p.title))) from[k] = to[k] = p[k];
     return Object.keys(to).length ? [{ k: 'change', id, from, to }] : [];
   };
   const restore = (l) => l.forEach(([id, x]) => {
@@ -158,25 +167,30 @@
     fn();
     if (M.sel) M.sel = null; if (ids.length === 1) keep('task' + ids[0]);
     M.items.forEach((x) => had.has(x.id) || b.push([x.id, null]));
-    const h = { t: msg.replace(/モ〜〜/, '').replace(/だ$/, ''), b, extra, way: where };
-    M.hist.unshift(h); M.hist.length = Math.min(M.hist.length, 30);
+    const h = { t: msg.replace(/モ〜〜/, '').replace(/だ$/, ''), b, extra, way: where, ms: Date.now() };
+    M.hist.unshift(h); M.hist.length = Math.min(M.hist.length, 60);
     if (M.sh && !stay) hide(false);
     Net.push([].concat(extra || []).concat(ids.flatMap((id, n) => change(id, b[n][1], M.items.find((x) => x.id === id)))));
     const next = extra && !ids.length ? () => {} : Fx.card(where); M.front = null; // 追加は、後ろの札を動かさない
     if (!b.length) M.hist.shift(); // 新しいリストだけのときは、戻すものがない
-    snap(); draw(); if (!stay) toast(msg, b.length ? UN : ''); if (one && M.tab === '整理') { next(); if (where === 'right' && !extra) { if (!cnt(G[M.tidy]())) Fx.party(); } }
+    snap(); draw(); if (!stay) toast(msg, b.length ? UN : ''); if (one && M.tab === '整理') { if (!stay) Fx.buzz(10); next(); if (where === 'right' && !extra) { if (!cnt(G[M.tidy]())) Fx.party(); } }
     if (one) lock = performance.now() + 450; // 画面が入れかわった直後は、二度押しを受けない
     return true;
   };
-  const undo = () => {
-    if (stopped()) return; const h = M.hist.shift(); if (!h) return;
-    const ids = h.skip ? [h.skip] : h.b.map((q) => q[0]), a = now(h.b.map((q) => q[0])), seen = new Set([...document.querySelectorAll('#view [data-id]')].map((e) => e.dataset.id));
-    restore(h.b); if (h.skip) M.skip = M.skip.filter((i) => i !== h.skip); Net.push(a.flatMap(([id, x], n) => change(id, x, h.b[n][1]))); snap();
+  /** k番目の操作を戻す。同じものをあとで変えていたら、それも一緒に、新しい順に戻す。 */
+  const undo = (v, e) => {
+    const k = +v || 0; if (!M.hist[k]) return; const h = M.hist[k], lot = e?.dataset.f === 'g' && h.g; // g：続けてやったひとまとまり
+    const c = lot ? [...new Set(M.hist.flatMap((x, j) => (x.g === h.g ? chain(j) : [])))] : chain(k);
+    if (c.length > 1 && !lot && e?.dataset.f !== 'all') { M.sh.open = M.sh.open === k ? -1 : k; const y = $('#sheet').scrollTop; drawSheet(1); $('#sheet').scrollTop = y; return; }
+    if (stopped()) return;
+    const l = c.sort((a, b) => a - b).map((j) => M.hist[j]), all = [...new Set(l.flatMap((g) => g.b.map((q) => q[0])))], ids = h.skip ? [h.skip] : h.b.map((q) => q[0]), a = now(all), seen = new Set([...document.querySelectorAll('#view [data-id]')].map((x) => x.dataset.id));
+    M.hist = M.hist.filter((g) => !l.includes(g)); l.forEach((g) => { restore(g.b); if (g.skip) M.skip = M.skip.filter((i) => i !== g.skip); });
+    const z = now(all); Net.push(a.flatMap(([id, x], n) => change(id, x, z[n][1]))); snap();
     /* 整理では、戻した札をいちばん前に出し、出ていった方から帰らせる */
     const at = M.tab === '整理' && M.mode === 'one' && [M.tidy, ...TIDY].find((k) => G[k]().some((x) => x.id === ids[0] && !x.done)); if (at) { M.tidy = at; M.front = ids[0]; }
     if (M.sh) hide(); draw(); if (at) Fx.back(h.way); else Fx.home(ids.filter((i) => !seen.has(i)).map((i) => $(`#view [data-id="${CSS.escape(i)}"]`)));
-    const one = !h.skip && h.b.length === 1 && find(ids[0]); again = h.form || (one && !one.done && one.where !== 'pay' ? { id: one.id } : one && one.who ? { pay: one.id } : null);
-    toast(`戻したモ〜〜|${h.t}`, again ? '<button data-a="again">編集する</button>' : M.hist.length ? '<button data-a="sheet" data-v="hist">その前も</button>' : '', 6000);
+    const one = !h.skip && h.b.length === 1 && find(ids[0]); again = l.length > 1 ? null : h.form || (one && !one.done && one.where !== 'pay' ? { id: one.id } : one && one.who ? { pay: one.id } : null);
+    toast(l.length > 1 ? `${l.length}つ戻したモ〜〜|${h.t} など` : `戻したモ〜〜|${h.t}`, again ? '<button data-a="again">編集する</button>' : M.hist.length ? '<button data-a="sheet" data-v="hist">その前も</button>' : '', 6000);
   };
 
   /* 保存の答え。うまくいかなかったものは、Google の今の中身に合わせて、わけを伝える。 */
@@ -228,12 +242,12 @@
   };
   const finish = (a) => {
     a = a.filter(find); if (!a.length) return draw();
-    const xs = a.map(find), left = score().left, pay = xs[0].where === 'pay', h0 = M.hist[0], m = h0?.run && !pay && !$('#toast').hidden && performance.now() - h0.at < 8000;
+    const xs = a.map(find), left = score().left, pay = xs[0].where === 'pay', h0 = M.hist[0], m = h0?.run === true && !pay && !$('#toast').hidden && performance.now() - h0.at < 8000;
     if (!op(xs.length > 1 ? `${xs.length}件完了だモ〜〜` : pay ? `${xs[0].who || xs[0].t}との精算、すんだモ〜〜` : `${nm(a)}完了だモ〜〜`, a, () => xs.forEach((x) => { if (a.length === 1) take(x); x.done = hm(Date.now()); if (M.mode !== 'one' || M.tab !== '整理') x.hold = true; }), undefined, 'right')) return;
     if (M.tab !== '整理' || M.mode !== 'one') { const r = a.map((i) => $(`#view [data-id="${CSS.escape(i)}"]`)), n = Fx.win(); r.forEach((e) => Fx.done(e, n)); }
     if (!pay && M.tab === '今日' && left && !score().left) setTimeout(party, 650);
     const h = M.hist[0]; h.run = !pay; h.at = performance.now();
-    if (m) { M.hist.splice(1, 1); h.b = [...h0.b, ...h.b.filter((q) => !h0.b.some((p) => p[0] === q[0]))]; h.t = h.b.length + '件完了'; snap(); toast(h.t + 'だモ〜〜', '<button data-a="undo" data-v="0">まとめて戻す</button>'); }
+    h.g = m ? h0.g : uid(); if (m) { snap(); toast(`${many(h.g)}件完了だモ〜〜`, ALL); }
   };
 
   /* ---- 予定の場所。地図で調べるので、答えを待ってから変える ---- */
@@ -256,6 +270,19 @@
   /* 選んでいる印が、前の場所からすべって移る */
   const slide = (was, w = $('#sheet .sw') || $('#view .sw')) => { if (!w || was == null) return; const to = w.style.getPropertyValue('--at'); w.style.setProperty('--at', was); w.offsetWidth; w.style.setProperty('--at', to); };
 
+  /** 行き先を変える。先に新しい欄へ移ってから、前の欄を隠す（キーボードを閉じないため）。 */
+  const show = (v) => {
+    const s = M.sh, typing = /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName), from = s.w === 'pay'; s.w = v; const to = v === 'pay', a = $(to ? '#fp' : '#fa'), b = $(to ? '#fa' : '#fp');
+    a.hidden = false; if (typing) field().focus({ preventScroll: true }); b.hidden = true; if (from !== to) Fx.page(a, to ? 1 : -1); bad(''); words(); keepUi();
+  };
+  /** 1件入ったあと：上に積んで、続けて書けるようにする。履歴には1件ずつ残し、続けて入れた分（同じ g）は、まとめても戻せる。 */
+  const entered = (id, form0) => {
+    const s = M.sh, h = M.hist[0]; h.run = 'add'; h.g = s.g = s.g || uid(); h.form = s.fix ? null : form0;
+    if (!s.fix) s.got.push(id); const li = s.got.indexOf(id); s.fix = null; s.raw = false; s.pick = s.dl = s.plan = '';
+    if (s.w === 'pay') { fill({ who: '', what: '', put: '' }); keep('pay'); } else { $('#ad').value = ''; keep('add'); } snap();
+    $('#got').innerHTML = gotRows(); const e = $('#got').children[li]; $('#got').scrollTop = e.offsetTop - 40; Fx.got(e); bad(''); words(); if (document.activeElement !== field()) field().focus({ preventScroll: true });
+  };
+
   const A = {
     fest() { $('#fest')?.remove(); for (const s of ['#view', '#tabs']) $(s).inert = false; },
     festgo() { A.fest(); M.tidy = TIDY.find((k) => cnt(G[k]())) || M.tidy; M.mode = 'one'; A.tab('整理'); },
@@ -266,16 +293,12 @@
     all() { M.all = true; draw(); }, mode() { settle(); M.mode = M.mode === 'one' ? 'list' : 'one'; M.sel = null; draw(); }, select() { M.sel = M.sel ? null : new Set(); draw(); },
     tick(v) { M.sel.has(v) ? M.sel.delete(v) : M.sel.add(v); draw(); }, bdone(v, e) { finish(e.dataset.i.split(',')); }, list(v) { settle(); M.list = v || null; draw(1); },
     sheet(v, e) { open(e.id === 'add' && M.tab === '精算' ? 'pay' : v, e.dataset.i, e.dataset.w); }, hide, undo,
+    lap() { const q = new Set(G[M.tidy]().map((x) => x.id)); M.skip = M.skip.filter((i) => !q.has(i)); M.front = null; draw(); Fx.back('right'); },
     retry() { const h = redo; redo = null; if (!h) return; const c = h.c.filter(([id]) => find(id)); if (!c.length) return; op('もう一度、保存するモ〜〜', c.map((q) => q[0]), () => c.forEach(([id, to]) => { const x = find(id); if (to.deleted) { M.items = M.items.filter((y) => y !== x); return; } if ('list' in to) x.where = to.list; if (to.title) x.t = to.title; if ('due' in to) { to.due ? x.plan = to.due : delete x.plan; } if ('deadline' in to) { to.deadline ? x.due = to.deadline : delete x.due; } if ('done' in to) { to.done ? x.done = hm(Date.now()) : delete x.done; } if ('what' in to) x.what = to.what; })); },
     done(v) {
       const x = find(v); if (!x) return draw();
       if (!x.done) { finish([v]); $(`.chk[data-v="${CSS.escape(v)}"]`)?.focus({ preventScroll: true }); return; }
-      const h = M.hist[0];
-      if (x.hold && h?.run && h.b.some((q) => q[0] === v)) {
-        if (h.b.length < 2) return undo(); if (stopped()) return;
-        const a = clone(x); h.b = h.b.filter((q) => q[0] !== v); h.t = h.b.length + '件完了'; delete x.done; delete x.hold;
-        Net.push(change(v, a, x)); snap(); draw(); return toast(`「${x.t}」は戻したモ〜〜`, '', 4000);
-      }
+      const k = M.hist.findIndex((h) => h.run === true && h.b.length < 2 && h.b[0][0] === v); if (x.hold && k >= 0 && chain(k).length < 2) return undo(k);
       op(`「${x.t}」を未完了に戻したモ〜〜`, [v], () => { delete x.done; delete x.hold; });
     },
     plan(v, e) { if (e.getAttribute('aria-pressed') === 'true' && !M.drafts['task' + e.dataset.i]) return hide(); setPlan(e.dataset.i, v, e.dataset.f); }, plandt(v, e) { const d = $('#dt').value; d ? setPlan(e.dataset.i, d, e.dataset.f) : bad('日にちを選んでモ〜〜', '#dt'); },
@@ -289,7 +312,7 @@
     del(v, e) { const a = e.dataset.i.split(',').filter(find); if (a.length) op(`${nm(a)}を消したモ〜〜`, a, () => { M.items = M.items.filter((x) => !a.includes(x.id)); }, undefined, 'down'); },
     skip(v, e) {
       const i = e.dataset.i, x = find(i); if (!x) return draw(); hush();
-      M.hist.unshift({ t: `「${x.t}」をスキップ`, b: [], way: 'left', skip: i }); M.hist.length = Math.min(M.hist.length, 30);
+      M.hist.unshift({ t: `「${x.t}」をスキップ`, ms: Date.now(), b: [], way: 'left', skip: i }); M.hist.length = Math.min(M.hist.length, 60);
       M.front = null; M.skip = [...M.skip.filter((y) => y !== i), i]; const next = Fx.card('left'); snap(); draw(); next();
     },
     by(v) { M.by = M.by === v ? '' : v; draw(); Fx.pop($(`.tile[data-v="${v}"]`)); document.querySelectorAll('#view section').forEach((e) => Fx.page(e, 1)); },
@@ -304,34 +327,37 @@
       if (a.pay0) { keep('pay', a.pay0); return open('pay'); }
       keep('add', a); open('add', '', a.w);
     },
-    regot(v) { const x = find(v), s = M.sh; if (!x) return; if (s.fix === v) { s.fix = null; s.dl = s.plan = ''; $('#ad').value = ''; return opts(); } Object.assign(s, { fix: v, w: x.where, plan: x.plan || '', dl: x.due || '', raw: true }); opts(); $('#ad').value = x.t; $('#ad').focus({ preventScroll: true }); },
-    where(v) { M.sh.w = v; if (v !== 'my') M.sh.dl = M.sh.plan = ''; opts(); },
+    regot(v) {
+      const x = find(v), s = M.sh; if (!x) return; s.pick = '';
+      if (s.fix === v) { s.fix = null; s.dl = s.plan = ''; $('#ad').value = ''; if (s.w === 'pay') fill({ who: '', what: '', put: '' }); return words(); }
+      s.fix = v; if (x.where === 'pay') fill({ dir: x.dir, who: x.who, what: x.what || '', put: x.put ?? (x.amt == null ? '' : String(x.amt)) }); else { Object.assign(s, { plan: x.plan || '', dl: x.due || '', raw: true }); $('#ad').value = x.t; }
+      show(x.where);
+    },
+    where(v) { const s = M.sh; s.pick = ''; if (s.fix && (v === 'pay') !== (s.w === 'pay')) { s.fix = null; $('#ad').value = ''; fill({ who: '', what: '', put: '' }); s.plan = s.dl = ''; } if (v === 'list') v = kindOf(s.w) === 'list' ? s.w : s.last || View.memo() || M.lists[0].i; if (kindOf(v) === 'list') s.last = v; if (!['my', 'pay'].includes(v)) s.dl = s.plan = ''; show(v); addKeep(); },
     /* 日を選んだものはタスクになる。もう一度押すと、日付なしに戻る。 */
     aplan(v) { const s = M.sh; if (line().day) s.raw = true; const on = s.w === 'my' && s.plan === v; s.w = 'my'; s.plan = on ? '' : v; bad(''); addKeep(); words(); },
+    pick(v) { M.sh.pick = v; words(); },
+    strip(v) { const s = M.sh, k = s.pick; s.pick = ''; if (v) { if (line().day && k === 'plan') s.raw = true; s[k] = v === 'none' ? '' : v; if (s[k]) s.w = 'my'; } bad(''); addKeep(); words(); },
     add() {
-      const s = M.sh, a = line(), dl = s.dl, w = a.day || dl ? 'my' : s.w, plan = a.day ? a.plan : w === 'my' ? s.plan : '';
+      const s = M.sh; if (s.w === 'pay') return A.pay('', $('#fp .send'));
+      const a = line(), dl = s.dl, w = a.day || dl ? 'my' : s.w, plan = a.day ? a.plan : w === 'my' ? s.plan : '';
       if (!a.t) return s.got.length ? hide() : bad('何を追加するか書いてモ〜〜', '#ad'); if (a.t.length > 500) return bad('長すぎるモ〜〜。500文字までにしてモ〜〜', '#ad');
       if ((plan && plan < M.T) || (dl && dl < M.T)) return bad('日にちは、今日からあとにしてモ〜〜');
-      const to = plan && diff(plan) < 2 ? dn(plan) : w === 'inbox' || w === 'my' ? name(w) : `「${name(w)}」`, was = M.hist[0], id = s.fix || uid(), form = { t: a.t, w, plan, dl };
+      const to = plan && diff(plan) < 2 ? dn(plan) : w === 'inbox' || w === 'my' ? name(w) : `「${name(w)}」`, id = s.fix || uid();
       const put = () => { const x = find(id) || {}; Object.assign(x, { t: a.t, where: w }); plan ? x.plan = plan : delete x.plan; dl ? x.due = dl : delete x.due; return x; };
       const send = s.fix ? null : [{ k: 'add', op: uid(), to: w, due: plan, titles: [a.t], ids: [id] }, ...(dl ? [{ k: 'change', id, from: { deadline: '' }, to: { deadline: dl } }] : [])];
-      if (!op(`「${a.t}」を${to}に入れた`, s.fix ? [id] : [], () => { const x = put(); if (!s.fix) M.items.push(Object.assign(x, { id })); }, send, 'right', true)) return;
-      /* 続けて入れたものは、1回の操作としてまとめて戻せるようにする */
-      const h = M.hist[0]; h.run = 'add'; h.form = form;
-      if (s.got.length && was?.run === 'add') { M.hist.splice(1, 1); h.b = [...was.b, ...h.b.filter((q) => !was.b.some((o) => o[0] === q[0]))]; if (h.b.length > 1) { h.t = h.b.length + '件を入れた'; h.form = null; } }
-      if (!s.fix) s.got.push(id); const li = s.got.indexOf(id); s.fix = null; s.raw = false; s.dl = s.plan = ''; keep('add'); snap();
-      $('#ad').value = ''; $('#got').innerHTML = gotRows(); const e = $('#got').children[li]; $('#got').scrollTop = e.offsetTop - 40; Fx.got(e); bad(''); words(); $('#ad').focus({ preventScroll: true });
+      if (op(`「${a.t}」を${to}に${s.fix ? '直した' : '入れた'}`, s.fix ? [id] : [], () => { const x = put(); if (!s.fix) M.items.push(Object.assign(x, { id })); }, send, 'right', true)) entered(id, { t: a.t, w, plan, dl });
     },
-    un() { const e = $('#amt'); e.value = ''; M.sh.f.put = ''; e.dispatchEvent(new Event('input', { bubbles: true })); if (document.activeElement === e) e.blur(); },
-    dir(v) { M.sh.f.dir = v; $('#sheet .sw.dir').style.setProperty('--at', v === '請求' ? 0 : 1); form(); },
+    un() { const e = $('#amt'); e.value = ''; form(); },
+    dir(v) { M.sh.f.dir = v; form(); },
     pay(v, e) {
-      const x = e.dataset.i ? find(e.dataset.i) : null, who = $('#who').value.trim(), what = $('#what').value.trim(), dir = M.sh.f.dir, s0 = $('#amt').value.normalize('NFKC').replace(/[,、円¥\s]/g, ''), s = /^(未定|0+)$/.test(s0) ? '' : s0, m = /^(\d+)(?:[×xX*](\d+))?$/.exec(s);
-      if (e.dataset.i && !x) return hide();
+      const fix = M.sh.fix, i = e.dataset.i || fix, x = i ? find(i) : null, who = $('#who').value.trim(), what = $('#what').value.trim(), dir = M.sh.f.dir, s0 = $('#amt').value.normalize('NFKC').replace(/[,、円¥\s]/g, ''), s = /^(未定|0+)$/.test(s0) ? '' : s0, m = /^(\d+)(?:[×xX*](\d+))?$/.exec(s);
+      if (i && !x) return hide(); if (!i && !who && !what && !s && M.sh.got.length) return hide();
       if (!who) return bad('だれとの精算か書いてモ〜〜', '#who'); if (who.includes(' / ')) return bad('名前に「 / 」は使えないモ〜〜', '#who');
       if (s && !m) return bad('いくらは数字で書いてモ〜〜', '#amt'); if (m && (+m[1] > 9999999 || +(m[2] || 1) > 999)) return bad('けたが多すぎないか、確かめてモ〜〜', '#amt');
       const t = `${who} / ${dir} / ${m ? (+m[1]).toLocaleString('en-US') + '円' + (m[2] ? '×' + +m[2] : '') : '未定'}`, o = { t, who, what, dir, amt: m ? m[1] * (m[2] || 1) : null, put: s };
-      if (x && x.t === t && (x.what || '') === what) return hide();
-      const id = uid(); if (op(`${who}${dir === '請求' ? 'から' : 'に'}${DIR[dir]}${o.amt == null ? '分' : ' ' + yen(o.amt)}を${x ? '直した' : '記録した'}モ〜〜`, x ? [x.id] : [], () => (x ? Object.assign(x, o) : M.items.push({ id, where: 'pay', reg: M.T, ...o })), x ? null : { k: 'pay', op: uid(), title: t, what, ids: [id], form: { dir, who, what, put: s } }) && !x) { M.hist[0].form = { pay0: { dir, who, what, put: s } }; snap(); keep('pay'); Fx.check(); }
+      if (x && !fix && x.t === t && (x.what || '') === what) return hide();
+      const stay = M.sh.n === 'add', id = fix || uid(); if (op(`${who}${dir === '請求' ? 'から' : 'に'}${DIR[dir]}${o.amt == null ? '分' : ' ' + yen(o.amt)}を${x ? '直した' : '記録した'}${stay ? '' : 'モ〜〜'}`, x ? [x.id] : [], () => (x ? Object.assign(x, o) : M.items.push({ id, where: 'pay', reg: M.T, ...o })), x ? null : { k: 'pay', op: uid(), title: t, what, ids: [id], form: { dir, who, what, put: s } }, 'right', stay) && stay) entered(id, { pay0: { dir, who, what, put: s } });
     },
     mklist(v, e) {
       const w = $('#nl').value.normalize('NFKC').trim().replace(/\s+/g, ' '); if (!w) return bad('名前を書いてモ〜〜', '#nl');
@@ -346,7 +372,7 @@
     online() { M.offline = false; M.stop = ''; load(); }
   };
 
-  document.addEventListener('click', (e) => { const b = e.target.closest('[data-a]'); if (performance.now() < lock && b?.dataset.a !== 'undo') return; if (b) { if (!b.disabled && A[b.dataset.a]) A[b.dataset.a](b.dataset.v, b); } else if (e.target.id === 'shade') hide(); });
+  document.addEventListener('click', (e) => { const b = e.target.matches('.hx>input') ? e.target.previousElementSibling : e.target.closest('[data-a]'); if (performance.now() < lock && b?.dataset.a !== 'undo') return; if (b) { if (!b.disabled && A[b.dataset.a]) A[b.dataset.a](b.dataset.v, b); } else if (e.target.id === 'shade') hide(); });
   const search = () => {
     const q = $('#q').value.trim().toLowerCase(), a = q ? live().filter((x) => x.where !== 'pay' && x.t.toLowerCase().includes(q)) : [];
     $('#ls').hidden = !!q; $('#res').innerHTML = !q ? '' : a.length ? `<ul class="card">${a.map((x) => row(x, E(name(x.where)) + (sub(x) ? '、' + sub(x) : ''))).join('')}</ul>` : '<div class="card none">見つからないモ〜〜</div>';
@@ -359,7 +385,7 @@
     const kb = innerWidth < 520 && vv.height < tall - 80 && /^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName);
     ph.classList.toggle('kb', kb); ph.style.height = kb ? vv.height + 'px' : ''; ph.style.top = kb ? vv.offsetTop + 'px' : '';
     if (!kb) return void (scrollY && scrollTo(0, 0));
-    const s = $('#sheet'), e = document.activeElement; if (!s.contains(e)) return;
+    const s = $('#sheet'), e = document.activeElement; if (!s.contains(e) || s.classList.contains('low')) return;
     const r = e.getBoundingClientRect(), q = s.getBoundingClientRect(), foot = s.querySelector('.foot')?.offsetHeight || 0;
     if (r.top < q.top + 74) s.scrollTop += r.top - q.top - 74; else if (r.bottom > q.bottom - foot - 12) s.scrollTop += r.bottom - q.bottom + foot + 12;
   };
@@ -367,15 +393,16 @@
   for (const n of ['focusin', 'focusout']) document.addEventListener(n, () => { setTimeout(fit, 60); setTimeout(fit, 400); });
   document.addEventListener('input', (e) => {
     if (e.target.id === 'q') return search(); const s = M.sh; if (!s) return;
-    if (s.n === 'add') { const v = e.target.value; if (e.target.id === 'ddl') { s.dl = v; if (v) s.w = 'my'; } if (e.target.id === 'pld') { if (line().day) s.raw = true; s.plan = v; if (v) s.w = 'my'; } addKeep(); words(); }
+    if (e.target.id === 'far') { if (e.target.value) A.strip(e.target.value); return; }
+    if (e.target.id === 'ad') { addKeep(); words(); }
     if (s.n === 'task' && $('#tn')) { const x = find(s.i), d = { t: $('#tn').value, due: $('#td').value }; if (x) keep('task' + x.id, d.t === x.t && d.due === (x.due || '') ? null : d); }
-    if (s.n === 'pay') form();
+    if (['who', 'what', 'amt'].includes(e.target.id)) form();
     if (s.n === 'place' && $('#pl')) keep('place' + s.i, $('#pl').value);
   });
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && M.sh) hide();
     /* 改行キーで1件入る。漢字の変換を決めるための改行は、数えない。 */
-    if (e.key === 'Enter' && e.target.id === 'ad' && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); A.add(); }
+    if (e.key === 'Enter' && M.sh?.n === 'add' && ['ad', 'who', 'what', 'amt'].includes(e.target.id) && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); const n = { who: '#what', what: '#amt' }[e.target.id]; n ? $(n).focus({ preventScroll: true }) : A.add(); }
   });
   document.addEventListener('paste', (e) => { const t = e.target.id === 'ad' && e.clipboardData?.getData('text'); if (t && /\n/.test(t)) { e.preventDefault(); e.target.setRangeText(t.trim().replace(/\s*\n\s*/g, ' '), e.target.selectionStart, e.target.selectionEnd, 'end'); e.target.dispatchEvent(new Event('input', { bubbles: true })); } });
   document.addEventListener('visibilitychange', () => { if (document.hidden) { settle(); return; } Net.flush(); if (Date.now() - loadedAt > 60000 || M.T !== dayOf(Date.now())) load(); });
@@ -390,7 +417,11 @@
   Fx.swipe($('#view'), (e) => [e.querySelector('[data-a=skip]'), e.querySelector('[data-a=plan][data-f=plan]')]);
   Fx.flick($('#view'), '.tell', () => { lock = performance.now() + 60; A.next(); });
   /* 書いている途中にボタンを押しても、キーボードを閉じない（画面が上下に動かないように） */
-  $('#sheet').addEventListener('mousedown', (e) => { if (e.target.closest('.sw,.chips>button,.send,#got,.un') && /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName)) e.preventDefault(); });
+const writing = () => /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName) && $('#sheet').contains(document.activeElement), low = (t) => t.closest('#sheet.low') && !t.closest('input,textarea,label,[data-a=hide]');
+  $('#sheet').addEventListener('mousedown', (e) => { if (low(e.target) && writing()) e.preventDefault(); });
+  /* iPhone では、ボタンに触れただけで書く欄から外れてキーボードが閉じる。指が離れたところで止めて、押したことだけを伝える。 */
+  let tp = null; $('#sheet').addEventListener('touchstart', (e) => { const q = e.touches[0]; tp = e.touches.length === 1 && low(e.target) && writing() ? { x: q.clientX, y: q.clientY, t: e.target } : null; }, { passive: true });
+  $('#sheet').addEventListener('touchend', (e) => { const p = tp, q = e.changedTouches[0]; tp = null; if (!p || !e.cancelable || Math.hypot(q.clientX - p.x, q.clientY - p.y) > 10) return; e.preventDefault(); const b = p.t.closest('button'); if (b && !b.disabled) b.click(); }, { passive: false });
   const u0 = lastUi(); if (u0) { Object.assign(M, { tab: u0.tab, span: u0.span, tidy: u0.tidy, mode: u0.mode, list: u0.list }); if (M.list && !M.lists.some((l) => l.i === M.list)) M.list = null; }
   draw(1); if (u0?.sh) open(u0.sh, '', '', 1); else if (!u0) Fx.stagger(document.querySelectorAll('#view .row'));
   /* LINE からの最初の1回は、LINE が正しいアドレスで開き直す。それをすぐ済ませる（あとに回すと、使っている途中で画面が戻る）。 */

@@ -4,13 +4,22 @@ window.Fx = (() => {
   const SPRING = 'cubic-bezier(.3,1.7,.5,1)', OUT = 'cubic-bezier(.2,.8,.2,1)';
   const go = (el, frames, opt) => (el && !calm() ? el.animate(frames, opt) : null);
   const layer = () => document.querySelector('#phone');
-  const buzz = (n) => { try { navigator.vibrate?.(n); } catch { /* iPhone にはない。丸いボタンは本物のスイッチなので、iPhone でもふるえる */ } };
+  /* iPhone には、ふるわせる命令がない。隠した本物のスイッチを切りかえて頼む（新しい iOS では効かないことがある。確実なのは、指が直接スイッチに触れる .chk と .hx）。 */
+  let sw = null;
+  const buzz = (n) => {
+    try {
+      if (navigator.vibrate) return void navigator.vibrate(n);
+      if (/^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName)) return; // 書いている間は、キーボードを守る
+      if (!sw) { sw = document.createElement('label'); sw.style.cssText = 'position:fixed;left:-99px;opacity:0;pointer-events:none'; sw.setAttribute('aria-hidden', 'true'); sw.innerHTML = '<input type="checkbox" switch tabindex="-1">'; document.body.append(sw); }
+      sw.click();
+    } catch { /* ふるえなくても動く */ }
+  };
 
   /* 押しているあいだ沈む。すばやく離しても、少しだけ沈んで見えるようにする。 */
   let held = null, at = 0;
   const up = () => { const b = held; held = null; if (b) setTimeout(() => b.classList.remove('dn'), Math.max(0, 110 - (performance.now() - at))); };
   document.addEventListener('pointerdown', (e) => {
-    const b = e.target.closest('[data-a],summary');
+    const b = e.target.matches('.hx>input') ? e.target.previousElementSibling : e.target.closest('[data-a],summary');
     if (!b || b.disabled) return;
     held?.classList.remove('dn'); held = b.matches('input') ? b.parentNode : b; at = performance.now(); held.classList.add('dn');
   }, true);
