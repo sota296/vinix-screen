@@ -1,6 +1,6 @@
 /* 1枚画面の動き（SPEC-006）。すべての変更は op() を通り、先に画面を変えてから保存する。 */
 (() => {
-  const { M, V, S, G, E, ic, cnt, sub, row, score, DIR, vx, streak, fin, live, find, name, day, dayOf, hm, md, dn, diff, yen } = View;
+  const { M, V, S, G, E, ic, cnt, rest, TIDY, sub, row, score, DIR, vx, streak, fin, live, find, name, day, dayOf, hm, md, dn, diff, yen } = View;
   const $ = (s) => document.querySelector(s), clone = (o) => JSON.parse(JSON.stringify(o));
   let back, tId, lock = 0, pos = {}, redo = null, loadedAt = 0, reading = false, want = false;
   M.drafts = Net.read('draft', {});
@@ -62,7 +62,7 @@
     const html = V[M.tab](); if (html !== shown || t) v.innerHTML = shown = html; if (o && $('details')) $('details').open = true; v.scrollTop = t ? 0 : y;
     if (!t && $('#q')) { if (qv) { $('#q').value = qv; search(); } if (typing) $('#q').focus({ preventScroll: true }); }
     if (fk) v.querySelector(fk)?.focus({ preventScroll: true });
-    const n = cnt(G.Inbox()) + cnt(G['期限切れ']()), bk = M.sel && M.tab === '整理';
+    const n = rest(), bk = M.sel && M.tab === '整理';
     $('#bulk')?.remove(); $('nav').style.display = $('#add').style.display = bk ? 'none' : '';
     if (bk) {
       const i = E([...M.sel].join(','));
@@ -94,12 +94,25 @@
     if (i && !x) return draw();
     if (!M.sh) back = document.activeElement;
     const d = M.drafts.add, ok = (v) => v === 'inbox' || v === 'my' || M.lists.some((l) => l.i === v);
-    M.sh = { n, i, k, text: d?.t || '', w: w || (M.tab === 'リスト' && M.list) || (ok(d?.w) ? d.w : 'inbox'), plan: d?.plan >= M.T ? d.plan : d?.plan === '' ? '' : M.T, f: n === 'pay' ? (x ? { ...x } : M.drafts.pay || { dir: '請求', who: '', what: '', put: '' }) : null };
+    M.sh = { n, i, k, text: d?.t || '', w: w || (M.tab === 'リスト' && M.list) || (ok(d?.w) ? d.w : 'inbox'), plan: d?.plan >= M.T ? d.plan : d?.plan === '' ? '' : M.T, dl: d?.dl >= M.T ? d.dl : undefined, f: n === 'pay' ? (x ? { ...x } : M.drafts.pay || { dir: '請求', who: '', what: '', put: '' }) : null };
     clearTimeout(bye); $('#shade').classList.remove('bye'); $('#shade').hidden = false; for (const s of ['#view', '#tabs']) $(s).inert = true;
-    hush(); drawSheet(); keepUi();
+    hush(); drawSheet(); if (n === 'add') words(); keepUi();
   };
   const hide = () => { const sd = $('#shade'); sd.classList.add('bye'); clearTimeout(bye); bye = setTimeout(() => { sd.hidden = true; $('#sheet').innerHTML = ''; }, 210); M.sh = null; keepUi(); for (const s of ['#view', '#tabs']) $(s).inert = false; if (back?.isConnected) back.focus?.({ preventScroll: true }); };
-  const addKeep = () => { const t = $('#ad').value; keep('add', t ? { t, w: M.sh.w, plan: M.sh.plan } : null); };
+  const addKeep = () => { const t = $('#ad').value; keep('add', t ? { t, w: M.sh.w, plan: M.sh.plan, dl: M.sh.dl } : null); };
+  /* 「今日 牛乳を買う」「明日 …」：先頭の言葉と空白を、やる日として読む。札を押すと、書いたとおりの文字に戻る。 */
+  const DAY = /^(今日|明日)[ \u3000\t]+(\S.*)$/;
+  const lines = () => $('#ad').value.split('\n').map((s) => s.trim()).filter(Boolean).map((s) => { const m = !M.sh.raw && DAY.exec(s); return m ? { t: m[2], day: m[1], plan: m[1] === '今日' ? M.T : day(1) } : { t: s }; });
+  const words = () => {
+    const s = M.sh, box = $('#wt'); if (!box) return;
+    if (s.raw && !$('#ad').value.split('\n').some((t) => DAY.test(t.trim()))) s.raw = false;
+    const a = lines(), ds = [...new Set(a.map((x) => x.day).filter(Boolean))], all = a.length && a.every((x) => x.day), was = box.dataset.v || '', now = ds.join();
+    if (was !== now) { box.dataset.v = now; box.innerHTML = ds.map((d) => `<button data-a="raw" aria-label="${d}のタスクにするのをやめる">${ic('ok')}${d}のタスク${ic('x')}</button>`).join(''); if (now) { Fx.chip(box.lastChild); Fx.buzz(8); } }
+    document.querySelectorAll('#sheet [data-a=where]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.v === (all ? 'my' : s.w)));
+    document.querySelectorAll('#sheet [data-a=aplan]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.v === (all && ds.length === 1 ? a[0].plan : s.plan)));
+  };
+  /* 入れたものが、行き先のタブへ飛んでいく */
+  const fly = (t, w) => Fx.fly(t, $(`nav [data-v="${{ my: '今日', inbox: '整理', pay: '精算' }[w] || 'リスト'}"]`));
   const bad = (m, f) => { if ($('#er')) { $('#er').textContent = m; if (m && f) Fx.shake($('#er')); } if (f && $(f)) $(f).focus(); };
 
   /* ---- 変える ---- */
@@ -128,7 +141,7 @@
     const h = { t: msg.replace(/モ〜〜/, '').replace(/だ$/, ''), b, extra };
     M.hist.unshift(h); M.hist.length = Math.min(M.hist.length, 30);
     if (M.sh) hide();
-    Net.push((extra ? [extra] : []).concat(ids.flatMap((id, n) => change(id, b[n][1], M.items.find((x) => x.id === id)))));
+    Net.push([].concat(extra || []).concat(ids.flatMap((id, n) => change(id, b[n][1], M.items.find((x) => x.id === id)))));
     const next = Fx.card(where);
     if (!b.length) M.hist.shift(); // 新しいリストだけのときは、戻すものがない
     snap(); draw(); toast(msg, b.length ? UN : ''); if (one && M.tab === '整理') { next(); if (where === 'right' && !extra) { if (!cnt(G[M.tidy]())) Fx.party(); } }
@@ -186,8 +199,8 @@
     Fx.party();
     if (Net.read('fest', '') === M.T) return;
     Net.write('fest', M.T); hush();
-    const f = document.createElement('div'), { n } = streak(), d = fin().length; f.id = 'fest'; f.setAttribute('role', 'dialog'); f.setAttribute('aria-modal', 'true'); f.setAttribute('aria-labelledby', 'ft');
-    f.innerHTML = `<div class="fest">${vx('joy')}<h1 id="ft">今日の分、<br>ぜんぶ終わったモ〜〜！</h1><div class="g2"><div class="stat s1"><small>終わった</small><b>${d}</b></div><div class="stat s2"><small>れんぞく</small><b>${n}</b></div></div></div><button class="btn go" data-a="fest">つづける</button>`;
+    const f = document.createElement('div'), { n } = streak(), d = fin().length, more = rest(); f.id = 'fest'; f.setAttribute('role', 'dialog'); f.setAttribute('aria-modal', 'true'); f.setAttribute('aria-labelledby', 'ft');
+    f.innerHTML = `<div class="fest">${vx('joy')}<h1 id="ft">今日の分、<br>ぜんぶ終わったモ〜〜！</h1><div class="g2"><div class="stat s1"><small>終わった</small><b>${d}</b></div><div class="stat s2"><small>れんぞく</small><b>${n}</b></div></div>${more ? `<p>あと${more}件、整理するモ〜〜？</p>` : ''}</div>${more ? '<button class="btn go" data-a="festgo">整理する</button><button class="btn" data-a="fest">今日はおしまい</button>' : '<button class="btn go" data-a="fest">つづける</button>'}`;
     $('#phone').append(f); for (const s of ['#view', '#tabs']) $(s).inert = true; f.querySelectorAll('.stat b').forEach((b, k) => Fx.count(b, [d, n][k])); f.querySelector('button').focus({ preventScroll: true });
   };
   const finish = (a) => {
@@ -222,13 +235,14 @@
 
   const A = {
     fest() { $('#fest')?.remove(); for (const s of ['#view', '#tabs']) $(s).inert = false; },
+    festgo() { A.fest(); M.tidy = TIDY.find((k) => cnt(G[k]())) || M.tidy; M.mode = 'one'; A.tab('整理'); },
     tab(v) { const same = M.tab === v, o = ['今日', '整理', 'リスト', '精算'], dir = Math.sign(o.indexOf(v) - o.indexOf(M.tab)); pos[M.tab] = $('#view').scrollTop; M.tab = v; M.list = null; M.sel = null; settle(); draw(1); if (same) return; $('#view').scrollTop = pos[v] || 0; Fx.page($('#view'), dir); Fx.pop($('nav [aria-current] svg')); },
     span(v) { if (M.span === v) return; M.span = v; settle(); const w = $('.sw'), was = w && getComputedStyle(w).getPropertyValue('--at'); draw(); slide(was); [...$('#view').children].slice([...$('#view').children].indexOf($('.sw')) + 1).forEach((e) => Fx.page(e, v === '今日' ? -1 : 1)); },
     tidy(v) { const y = $('.seg') && $('#view').scrollTop; M.tab = '整理'; M.tidy = v; M.sel = null; settle(); draw(1); if (y) $('#view').scrollTop = Math.min(y, $('.stk').offsetTop); },
     selall() { M.sel = new Set(G[M.tidy]().filter((x) => !x.done).map((x) => x.id)); draw(); },
     all() { M.all = true; draw(); }, mode() { settle(); M.mode = M.mode === 'one' ? 'list' : 'one'; M.sel = null; draw(); }, select() { M.sel = M.sel ? null : new Set(); draw(); },
     tick(v) { M.sel.has(v) ? M.sel.delete(v) : M.sel.add(v); draw(); }, bdone(v, e) { finish(e.dataset.i.split(',')); }, list(v) { settle(); M.list = v || null; draw(1); },
-    sheet(v, e) { open(v, e.dataset.i, e.dataset.w); }, hide, undo,
+    sheet(v, e) { open(e.id === 'add' && M.tab === '精算' ? 'pay' : v, e.dataset.i, e.dataset.w); }, hide, undo,
     retry() { const h = redo; redo = null; if (!h) return; const c = h.c.filter(([id]) => find(id)); if (!c.length) return; op('もう一度、保存するモ〜〜', c.map((q) => q[0]), () => c.forEach(([id, to]) => { const x = find(id); if (to.deleted) { M.items = M.items.filter((y) => y !== x); return; } if ('list' in to) x.where = to.list; if (to.title) x.t = to.title; if ('due' in to) { to.due ? x.plan = to.due : delete x.plan; } if ('deadline' in to) { to.deadline ? x.due = to.deadline : delete x.due; } if ('done' in to) { to.done ? x.done = hm(Date.now()) : delete x.done; } if ('what' in to) x.what = to.what; })); },
     done(v) {
       const x = find(v); if (!x) return draw();
@@ -241,7 +255,7 @@
       }
       op(`「${x.t}」を未完了に戻したモ〜〜`, [v], () => { delete x.done; delete x.hold; });
     },
-    plan(v, e) { setPlan(e.dataset.i, v, e.dataset.f); }, plandt(v, e) { const d = $('#dt').value; d ? setPlan(e.dataset.i, d, e.dataset.f) : bad('日にちを選んでモ〜〜', '#dt'); },
+    plan(v, e) { if (e.getAttribute('aria-pressed') === 'true' && !M.drafts['task' + e.dataset.i]) return hide(); setPlan(e.dataset.i, v, e.dataset.f); }, plandt(v, e) { const d = $('#dt').value; d ? setPlan(e.dataset.i, d, e.dataset.f) : bad('日にちを選んでモ〜〜', '#dt'); },
     save(v, e) {
       const x = find(e.dataset.i), t = $('#tn').value.trim(), d = $('#td').value; if (!x) return hide();
       if (!t) return bad('名前を書いてモ〜〜', '#tn'); if (d && d < M.T && d !== x.due) return bad('期限は今日からあとの日にしてモ〜〜', '#td');
@@ -251,12 +265,23 @@
     to(v, e) { const a = e.dataset.i.split(',').filter(find); if (a.length) op(`${nm(a)}を「${name(v)}」に入れたモ〜〜`, a, () => a.map(find).forEach((x) => { if (a.length === 1) take(x); toList(x, v); })); },
     del(v, e) { const a = e.dataset.i.split(',').filter(find); if (a.length) op(`${nm(a)}を消したモ〜〜`, a, () => { M.items = M.items.filter((x) => !a.includes(x.id)); }, undefined, 'down'); },
     skip(v, e) { const i = e.dataset.i; M.skip = [...M.skip.filter((x) => x !== i), i]; const next = Fx.card('left'); draw(); next(); },
-    where(v) { M.sh.text = $('#ad').value; M.sh.w = v; addKeep(); drawSheet(1); }, aplan(v) { M.sh.text = $('#ad').value; M.sh.plan = v; addKeep(); drawSheet(1); },
+    where(v) { M.sh.text = $('#ad').value; M.sh.w = v; if (v !== 'my') M.sh.dl = undefined; addKeep(); drawSheet(1); words(); }, aplan(v) { M.sh.text = $('#ad').value; M.sh.plan = v; addKeep(); drawSheet(1); words(); },
+    raw() { M.sh.raw = true; words(); $('#ad').focus({ preventScroll: true }); },
+    /* 期限のあるものは Inbox に置けない（自動でタスクへ移る決まり）ので、押したときにタスクへ切りかえる */
+    dl() {
+      const s = M.sh; s.text = $('#ad').value; if (s.dl == null) { if (s.w !== 'my') { s.w = 'my'; s.plan = ''; } s.dl = ''; } else s.dl = undefined;
+      addKeep(); drawSheet(1); words(); const d = $('#ddl'); if (d) { Fx.open(d.closest('.fld')); try { d.showPicker(); } catch { d.focus({ preventScroll: true }); } }
+    },
     add() {
-      const a = $('#ad').value.split('\n').map((s) => s.trim()).filter(Boolean), { w, plan: p } = M.sh;
-      if (!a.length) return bad('何を追加するか書いてモ〜〜', '#ad'); if (a.length > 30) return bad('一度に入れられるのは30件までだモ〜〜', '#ad'); if (a.some((t) => t.length > 500)) return bad('長すぎる行があるモ〜〜。500文字までにしてモ〜〜', '#ad');
-      const ids = a.map(uid), due = w === 'my' ? p : '';
-      if (op(`${a.length > 1 ? a.length + '件' : `「${a[0]}」`}を${w === 'inbox' || w === 'my' ? name(w) : `「${name(w)}」`}に入れたモ〜〜`, [], () => a.forEach((t, n) => M.items.push({ id: ids[n], t, where: w, ...(due ? { plan: due } : {}) })), { k: 'add', op: uid(), to: w, due, titles: a, ids })) keep('add');
+      const a = lines(), { w, plan: p, dl } = M.sh;
+      if (!a.length) return bad('何を追加するか書いてモ〜〜', '#ad'); if (a.length > 30) return bad('一度に入れられるのは30件までだモ〜〜', '#ad'); if (a.some((x) => x.t.length > 500)) return bad('長すぎる行があるモ〜〜。500文字までにしてモ〜〜', '#ad');
+      if (dl === '') return bad('期限の日を選んでモ〜〜', '#ddl'); if (dl && dl < M.T) return bad('期限は今日からあとの日にしてモ〜〜', '#ddl');
+      const q = new Map();
+      a.forEach((x) => { x.id = uid(); x.w = x.day ? 'my' : w; x.due = x.day ? x.plan : w === 'my' ? p : ''; const k = x.w + '|' + x.due; q.has(k) ? q.get(k).push(x) : q.set(k, [x]); });
+      const send = [...q.values()].map((g) => ({ k: 'add', op: uid(), to: g[0].w, due: g[0].due, titles: g.map((x) => x.t), ids: g.map((x) => x.id) }));
+      if (dl) a.forEach((x) => send.push({ k: 'change', id: x.id, from: { deadline: '' }, to: { deadline: dl } }));
+      const g = a[0], to = q.size > 1 ? '' : g.day || (g.w === 'inbox' || g.w === 'my' ? name(g.w) : `「${name(g.w)}」`), what = a.length > 1 ? a.length + '件' : `「${g.t}」`;
+      if (op(`${what}を${to ? to + 'に' : ''}入れたモ〜〜`, [], () => a.forEach((x) => M.items.push({ id: x.id, t: x.t, where: x.w, ...(x.due ? { plan: x.due } : {}), ...(dl ? { due: dl } : {}) })), send)) { keep('add'); fly(a.length > 1 ? a.length + '件' : g.t, g.w); }
     },
     dir(v) { const f = M.sh.f; f.who = $('#who').value; f.what = $('#what').value; f.put = $('#amt').value; f.dir = v; if (!M.sh.i) keep('pay', f); const was = $('#sheet .sw').style.getPropertyValue('--at'); drawSheet(1); slide(was); },
     pay(v, e) {
@@ -266,7 +291,7 @@
       if (s && !m) return bad('いくらは数字で書いてモ〜〜', '#amt'); if (m && !(+m[1] && +(m[2] || 1))) return bad('0円は登録できないモ〜〜。未定なら空のままにしてモ〜〜', '#amt'); if (m && (+m[1] > 9999999 || +(m[2] || 1) > 999)) return bad('けたが多すぎないか、確かめてモ〜〜', '#amt');
       const t = `${who} / ${dir} / ${m ? (+m[1]).toLocaleString('en-US') + '円' + (m[2] ? '×' + +m[2] : '') : '未定'}`, o = { t, who, what, dir, amt: m ? m[1] * (m[2] || 1) : null, put: s };
       if (x && x.t === t && (x.what || '') === what) return hide();
-      const id = uid(); if (op(`${who}、${DIR[dir]} ${yen(o.amt)}を${x ? '直した' : '記録した'}モ〜〜`, x ? [x.id] : [], () => (x ? Object.assign(x, o) : M.items.push({ id, where: 'pay', ...o })), x ? null : { k: 'pay', op: uid(), title: t, what, ids: [id], form: { dir, who, what, put: s } }) && !x) keep('pay');
+      const id = uid(); if (op(`${who}、${DIR[dir]} ${yen(o.amt)}を${x ? '直した' : '記録した'}モ〜〜`, x ? [x.id] : [], () => (x ? Object.assign(x, o) : M.items.push({ id, where: 'pay', ...o })), x ? null : { k: 'pay', op: uid(), title: t, what, ids: [id], form: { dir, who, what, put: s } }) && !x) { keep('pay'); fly(who, 'pay'); }
     },
     mklist(v, e) {
       const w = $('#nl').value.normalize('NFKC').trim().replace(/\s+/g, ' '); if (!w) return bad('名前を書いてモ〜〜', '#nl');
@@ -302,7 +327,7 @@
   for (const n of ['focusin', 'focusout']) document.addEventListener(n, () => { setTimeout(fit, 60); setTimeout(fit, 400); });
   document.addEventListener('input', (e) => {
     if (e.target.id === 'q') return search(); const s = M.sh; if (!s) return;
-    if (s.n === 'add') addKeep();
+    if (s.n === 'add') { if (e.target.id === 'ddl') s.dl = e.target.value; addKeep(); words(); }
     if (s.n === 'task' && $('#tn')) { const x = find(s.i), d = { t: $('#tn').value, due: $('#td').value }; if (x) keep('task' + x.id, d.t === x.t && d.due === (x.due || '') ? null : d); }
     if (s.n === 'pay' && !s.i) keep('pay', { dir: s.f.dir, who: $('#who').value, what: $('#what').value, put: $('#amt').value });
     if (s.n === 'place' && $('#pl')) keep('place' + s.i, $('#pl').value);

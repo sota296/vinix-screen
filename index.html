@@ -69,7 +69,7 @@ h2.red{color:var(--red)}
 .pick .chk i{border-radius:8px}.pick .b{padding-block:0}.b .chk svg.i{width:16px;height:16px;color:var(--ongo);stroke-width:3}.pick.on .chk svg.i{opacity:1}
 #sheet .btn:not(.go):not([aria-pressed=true]),#sheet input,#sheet textarea,#sheet .fld,#sheet .chips button,#sheet .card{background:var(--scard)}#sheet .fld input{background:none}
 .foot{position:sticky;bottom:0;background:var(--sheet);padding:12px 0 calc(14px + env(safe-area-inset-bottom,0px));z-index:2}
-.ttl{min-height:84px}.one .big{font-size:22px}.one .btn{min-height:46px;padding-block:8px}.one .lab{margin-top:12px}.one .g2.d{grid-template-columns:repeat(4,1fr);gap:8px}.one .d .btn{padding-inline:2px;font-size:16px}.sv{color:var(--sub)}
+.ttl{min-height:48px}.one .big{font-size:22px}.one .btn{min-height:46px;padding-block:8px}.one .lab{margin-top:12px}.one .g2.d{grid-template-columns:repeat(4,1fr);gap:8px}.one .d .btn{padding-inline:2px;font-size:16px}.sv{color:var(--sub)}
 .stk{position:sticky;top:0;z-index:3;background:var(--bg);margin:0 -16px;padding:0 16px}.stk .seg{position:static}
 #toast small{display:block;font-size:13px;opacity:.75}
 input[type=search]{margin-bottom:14px}
@@ -180,6 +180,13 @@ h2{margin-top:26px}.gap{margin-top:14px}.sw+section h2{margin-top:20px}.sw+.card
 #fest .stat{animation:popin .5s .55s backwards cubic-bezier(.3,1.7,.5,1)}#fest .stat.s2{animation-delay:.7s}@keyframes popin{from{transform:scale(.5);opacity:0}}
 .huge{font-size:60px;font-weight:800;line-height:1.1;color:light-dark(#c65200,#ff9d4d);font-variant-numeric:tabular-nums}.huge small{font-size:20px;margin-left:6px}
 .week{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;background:var(--scard);border-radius:20px;padding:14px 8px;margin:18px 0 16px;font-size:14px;color:var(--sub)}.week i{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:var(--fill);margin:6px auto 0}.week .on i{background:#ff8a1f;color:#fff}.week .now{color:var(--ink);font-weight:700}.week svg{width:18px;height:18px;stroke-width:3.400}
+/* 「または」、書いた言葉の札、期限の欄、飛んでいく札 */
+.or{display:flex;align-items:center;gap:12px;color:var(--sub);font-size:15px;margin:16px 0 0}.or::before,.or::after{content:"";flex:1;height:1px;background:var(--line)}.one .or+.lab{margin-top:6px}
+#wt{display:flex;flex-wrap:wrap;gap:8px}#wt button{display:flex;align-items:center;gap:5px;min-height:44px;margin-top:10px;padding:0 12px;border-radius:22px;background:var(--go);color:var(--ongo);font-weight:600}#wt svg{width:18px;height:18px;stroke-width:3}#wt svg:last-child{width:15px;height:15px;opacity:.8}#wt .dn{transform:scale(.92)}
+.fld.due{margin-top:14px;overflow:hidden}
+.fly{position:absolute;left:0;top:0;z-index:7;pointer-events:none;max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:var(--go);color:var(--ongo);font-weight:700;border-radius:18px;padding:9px 16px;box-shadow:0 8px 22px rgba(0,0,0,.22)}
+#fest .fest>p{margin-top:24px;font-size:18px;font-weight:600}#fest>.btn+.btn{margin-top:10px;background:var(--card)}
+#phone.kb #ad{min-height:0;height:76px}#phone.kb .big-yen~.kind{display:none}
 #phone.kb{position:fixed;left:0;right:0;border-radius:0}#phone.kb #tabs{display:none}#phone.kb #sheet{max-height:100%;border-radius:20px 20px 0 0}#phone.kb #sheet header{padding:12px 0 2px}#phone.kb .big-yen{margin:4px 0 6px}#phone.kb #sheet .big-yen input{font-size:36px;padding:2px 0}#phone.kb .big-yen~.btn{margin-top:8px}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
@@ -207,11 +214,11 @@ h2{margin-top:26px}.gap{margin-top:14px}.sw+section h2{margin-top:20px}.sw+.card
 <symbol id="i-yen" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.500"/><path d="M8.800 7.500L12 12l3.200-4.500M12 12v5M9.300 12.300h5.400M9.300 14.700h5.400"/></symbol>
 <symbol id="i-out" viewBox="0 0 24 24"><path d="M13.500 4.500H19.500V10.500M19.500 4.500L11 13M10 5.500H6.500a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V14"/></symbol>
 </defs></svg>
-<script src="config.js?v=1798172402"></script>
-<script src="net.js?v=1798172402"></script>
-<script src="view.js?v=1798172402"></script>
-<script src="fx.js?v=1798172402"></script>
-<script src="trial.js?v=1798172402"></script>
-<script src="app.js?v=1798172402"></script>
+<script src="config.js?v=1798173896"></script>
+<script src="net.js?v=1798173896"></script>
+<script src="view.js?v=1798173896"></script>
+<script src="fx.js?v=1798173896"></script>
+<script src="trial.js?v=1798173896"></script>
+<script src="app.js?v=1798173896"></script>
 </body>
 </html>

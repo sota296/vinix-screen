@@ -63,6 +63,18 @@ window.Fx = (() => {
         go(document.querySelector('.one:not(.ghost)'), [{ transform: 'scale(.94)', opacity: .5 }, { transform: 'scale(1)', opacity: 1 }], { duration: 340, easing: SPRING });
       };
     },
+    /** 札がポンと出て、印が書かれる（motion-prompt 061） */
+    chip(el) { go(el, [{ transform: 'scale(.5)', opacity: 0 }, { transform: 'scale(1)', opacity: 1 }], { duration: 360, easing: SPRING }); go(el?.querySelector('svg'), [{ strokeDasharray: 24, strokeDashoffset: 24 }, { strokeDasharray: 24, strokeDashoffset: 0 }], { duration: 260, delay: 120, fill: 'backwards', easing: 'ease-out' }); },
+    /** 欄が下へ開く（052） */
+    open(el) { go(el, [{ height: 0, opacity: 0, marginTop: 0 }, { height: el.offsetHeight + 'px', opacity: 1 }], { duration: 260, easing: OUT }); },
+    /** 入れたものが、行き先のタブへ飛んでいき、着くとタブがはずむ（161） */
+    fly(text, to) {
+      if (!to || calm()) return;
+      const b = layer(), [x, y] = spot(to), p = document.createElement('div'), x0 = b.clientWidth / 2, y0 = b.clientHeight * .6, at = (l, t, k) => `translate(${l}px,${t}px) translate(-50%,-50%) scale(${k})`;
+      p.className = 'fly'; p.textContent = text; b.append(p);
+      const end = () => { p.remove(); go(to.querySelector('svg'), [{ transform: 'scale(.7)' }, { transform: 'scale(1.3)', offset: .45 }, { transform: 'scale(1)' }], { duration: 420, easing: 'ease-out' }); };
+      p.animate([{ transform: at(x0, y0 + 30, .8), opacity: 0 }, { transform: at(x0, y0, 1), opacity: 1, offset: .3, easing: 'cubic-bezier(.5,0,.9,.6)' }, { transform: at(x, y, .15), opacity: .9 }], { duration: 620, easing: OUT }).finished.then(end, end);
+    },
     /** 画面の切りかえ */
     page(el, dir) { go(el, [{ transform: `translateX(${dir * 22}px)`, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 240, easing: OUT }); },
     pop(el) { go(el, [{ transform: 'scale(.8)' }, { transform: 'scale(1)' }], { duration: 380, easing: SPRING }); },
