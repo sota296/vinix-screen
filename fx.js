@@ -30,49 +30,15 @@ window.Fx = (() => {
   }
   const spot = (el) => { const r = el.getBoundingClientRect(), b = layer().getBoundingClientRect(); return [r.left - b.left + r.width / 2, r.top - b.top + r.height / 2]; };
 
-  /* 音は、その場で鳴らす短いベル。マナーモードに従い、ほかの音楽は止めない（ambient）。 */
-  let ac = null, quiet = false;
-  function note(f, t = 0, len = .22, vol = .16, type = 'sine') {
-    if (quiet) return;
-    try {
-      if (!ac) { try { navigator.audioSession.type = 'ambient'; } catch { /* 古い端末 */ } ac = new (window.AudioContext || window.webkitAudioContext)(); }
-      if (ac.state !== 'running') ac.resume();
-      const at0 = ac.currentTime + .01 + t;
-      for (const [m, v] of [[1, vol], [2.76, vol * .22]]) { // 2.76倍の音を少し足すと、木琴のような音になる
-        const o = ac.createOscillator(), g = ac.createGain(); o.type = type; o.frequency.value = f * m;
-        g.gain.setValueAtTime(0, at0); g.gain.linearRampToValueAtTime(v, at0 + .006); g.gain.exponentialRampToValueAtTime(.0001, at0 + (m > 1 ? len * .4 : len));
-        o.connect(g).connect(ac.destination); o.start(at0); o.stop(at0 + len + .02);
-      }
-    } catch { /* 鳴らせなくても動く */ }
-  }
-  const SCALE = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24], hz = (n) => 523.25 * 2 ** (n / 12);
-  /* 続けて片づけると、音が上がり、粒がふえ、ひとことが出る */
+  /* 9秒以内に続けて片づけると、散る粒がふえる（言葉や音は出さない。本人の希望） */
   let run = 0, last = 0;
-  const combo = () => { const t = performance.now(); run = t - last < 9000 ? run + 1 : 1; last = t; return run; };
-  const SAY = [['いいモ〜〜！', 'その調子だモ〜〜', 'さすがだモ〜〜'], ['ノッてきたモ〜〜！', 'はやいモ〜〜！', 'キレてるモ〜〜！'], ['とまらないモ〜〜！！', '無敵だモ〜〜！！', '伝説だモ〜〜！！']];
-  function cheer(x, y, n) {
-    if (n < 2) return;
-    const set = SAY[n < 3 ? 0 : n < 5 ? 1 : 2], p = document.createElement('div'), w = layer().clientWidth;
-    p.className = 'cheer'; p.innerHTML = `<b>${n}コンボ</b>${set[Math.floor(Math.random() * set.length)]}`; p.style.top = Math.max(y - 26, 90) + 'px'; p.style.left = Math.min(Math.max(x + 90, 110), w - 110) + 'px';
-    layer().querySelectorAll('.cheer').forEach((e) => e.remove()); layer().append(p);
-    const end = () => p.remove();
-    if (calm()) return void setTimeout(end, 1100);
-    p.animate([{ transform: 'translate(-50%,0) scale(.4) rotate(-6deg)', opacity: 0 }, { transform: 'translate(-50%,-26px) scale(1.12) rotate(-3deg)', opacity: 1, offset: .18 }, { transform: 'translate(-50%,-30px) scale(1) rotate(-3deg)', opacity: 1, offset: .72 }, { transform: 'translate(-50%,-58px) scale(.96) rotate(-3deg)', opacity: 0 }], { duration: 1250, easing: 'ease-out' }).finished.then(end, end);
-  }
 
   return {
     buzz,
-    hush(v) { quiet = v; },
-    /** 片づけたとき（完了、日付を決めた、リストに入れた） */
-    win(el) {
-      const n = combo(), k = Math.min(n - 1, SCALE.length - 4); note(hz(SCALE[k])); note(hz(SCALE[k + 2]), .075, .3);
-      const [x, y] = el ? spot(el) : [layer().clientWidth / 2, layer().clientHeight * .4]; cheer(x, y, n); return n;
-    },
-    undo() { run = 0; note(hz(4), 0, .16, .1); note(hz(-3), .08, .22, .1); },
-    tick() { note(hz(12), 0, .05, .04); },
-    /** 1人で数える。0から上がって、ピタッと止まる */
+    /** 片づけた回数を続きで数える */
+    win() { const t = performance.now(); run = t - last < 9000 ? run + 1 : 1; last = t; return run; },
+    /** 数字が0から上がって、ピタッと止まる */
     count(el, to) { if (calm() || to < 2) { el.textContent = to; return; } const t0 = performance.now(), f = (t) => { const p = Math.min((t - t0) / 700, 1); el.textContent = Math.round(to * (1 - (1 - p) ** 3)); if (p < 1 && el.isConnected) requestAnimationFrame(f); }; requestAnimationFrame(f); },
-    fanfare() { [0, 4, 7, 12, 16].forEach((n, i) => note(hz(n), i * .1, i > 3 ? .7 : .25, .15)); note(hz(7), .4, .7, .08); },
     /** はじめに開いたとき、行が順に出る */
     stagger(els) { [...els].slice(0, 12).forEach((e, i) => go(e, [{ transform: 'translateY(14px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 320, delay: i * 35, fill: 'backwards', easing: OUT })); },
     /** 完了：丸がはずみ、印が書かれ、粒が散る */

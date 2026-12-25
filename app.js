@@ -131,14 +131,14 @@
     Net.push((extra ? [extra] : []).concat(ids.flatMap((id, n) => change(id, b[n][1], M.items.find((x) => x.id === id)))));
     const next = Fx.card(where);
     if (!b.length) M.hist.shift(); // 新しいリストだけのときは、戻すものがない
-    snap(); draw(); toast(msg, b.length ? UN : ''); if (one && M.tab === '整理') { next(); if (where === 'right' && !extra) { Fx.win($('.stk')); if (!cnt(G[M.tidy]())) { Fx.party(); Fx.fanfare(); } } }
+    snap(); draw(); toast(msg, b.length ? UN : ''); if (one && M.tab === '整理') { next(); if (where === 'right' && !extra) { if (!cnt(G[M.tidy]())) Fx.party(); } }
     if (one) lock = performance.now() + 450; // 画面が入れかわった直後は、二度押しを受けない
     return true;
   };
   const undo = () => {
     if (stopped()) return; const h = M.hist.shift(); if (!h) return;
     const a = now(h.b.map((q) => q[0]));
-    restore(h.b); Fx.undo(); Net.push(a.flatMap(([id, x], n) => change(id, x, h.b[n][1]))); snap();
+    restore(h.b); Net.push(a.flatMap(([id, x], n) => change(id, x, h.b[n][1]))); snap();
     if (M.sh) hide(); draw();
     toast(`戻したモ〜〜|${h.t}`, M.hist.length ? '<button data-a="sheet" data-v="hist">その前も</button>' : '', 5000);
   };
@@ -183,7 +183,7 @@
   /** 今日の分が全部終わった。その日の1回目は大きく祝い、2回目からは紙吹雪だけ。 */
   const party = () => {
     if (score().left || M.sh) return;
-    Fx.party(); Fx.fanfare();
+    Fx.party();
     if (Net.read('fest', '') === M.T) return;
     Net.write('fest', M.T); hush();
     const f = document.createElement('div'), { n } = streak(), d = fin().length; f.id = 'fest'; f.setAttribute('role', 'dialog'); f.setAttribute('aria-modal', 'true'); f.setAttribute('aria-labelledby', 'ft');
@@ -194,7 +194,7 @@
     a = a.filter(find); if (!a.length) return draw();
     const xs = a.map(find), left = score().left, pay = xs[0].where === 'pay', h0 = M.hist[0], m = h0?.run && !pay && !$('#toast').hidden && performance.now() - h0.at < 8000;
     if (!op(xs.length > 1 ? `${xs.length}件完了だモ〜〜` : pay ? `${xs[0].who || xs[0].t}との精算、すんだモ〜〜` : `${nm(a)}完了だモ〜〜`, a, () => xs.forEach((x) => { if (a.length === 1) take(x); x.done = hm(Date.now()); if (M.mode !== 'one' || M.tab !== '整理') x.hold = true; }), undefined, 'right')) return;
-    if (M.tab !== '整理' || M.mode !== 'one') { const r = a.map((i) => $(`#view [data-id="${CSS.escape(i)}"]`)), n = Fx.win(r[0]?.querySelector('.chk')); r.forEach((e) => Fx.done(e, n)); }
+    if (M.tab !== '整理' || M.mode !== 'one') { const r = a.map((i) => $(`#view [data-id="${CSS.escape(i)}"]`)), n = Fx.win(); r.forEach((e) => Fx.done(e, n)); }
     if (!pay && M.tab === '今日' && left && !score().left) setTimeout(party, 650);
     const h = M.hist[0]; h.run = !pay; h.at = performance.now();
     if (m) { M.hist.splice(1, 1); h.b = [...h0.b, ...h.b.filter((q) => !h0.b.some((p) => p[0] === q[0]))]; h.t = h.b.length + '件完了'; snap(); toast(h.t + 'だモ〜〜', '<button data-a="undo" data-v="0">まとめて戻す</button>'); }
@@ -221,7 +221,7 @@
   const slide = (was) => { const w = $('#sheet .sw') || $('#view .sw'); if (!w || was == null) return; const to = w.style.getPropertyValue('--at'); w.style.setProperty('--at', was); w.offsetWidth; w.style.setProperty('--at', to); };
 
   const A = {
-    fest() { $('#fest')?.remove(); for (const s of ['#view', '#tabs']) $(s).inert = false; }, sound() { M.quiet = !M.quiet; Net.write('quiet', M.quiet); Fx.hush(M.quiet); drawSheet(1); Fx.win(); },
+    fest() { $('#fest')?.remove(); for (const s of ['#view', '#tabs']) $(s).inert = false; },
     tab(v) { const same = M.tab === v, o = ['今日', '整理', 'リスト', '精算'], dir = Math.sign(o.indexOf(v) - o.indexOf(M.tab)); pos[M.tab] = $('#view').scrollTop; M.tab = v; M.list = null; M.sel = null; settle(); draw(1); if (same) return; $('#view').scrollTop = pos[v] || 0; Fx.page($('#view'), dir); Fx.pop($('nav [aria-current] svg')); },
     span(v) { if (M.span === v) return; M.span = v; settle(); const w = $('.sw'), was = w && getComputedStyle(w).getPropertyValue('--at'); draw(); slide(was); [...$('#view').children].slice([...$('#view').children].indexOf($('.sw')) + 1).forEach((e) => Fx.page(e, v === '今日' ? -1 : 1)); },
     tidy(v) { const y = $('.seg') && $('#view').scrollTop; M.tab = '整理'; M.tidy = v; M.sel = null; settle(); draw(1); if (y) $('#view').scrollTop = Math.min(y, $('.stk').offsetTop); },
@@ -315,7 +315,7 @@
   const s0 = Net.read('snap', null);
   if (s0) { Object.assign(M, { items: s0.items, evs: s0.evs, lists: s0.lists, ask: s0.ask, at: s0.at }); if (s0.T !== M.T) M.items = M.items.filter((x) => !x.done || Net.pending(x.id)); settle(); }
   const h0 = Net.read('hist', null); if (h0 && h0.T === M.T) M.hist = h0.h; // 開き直しても、その日のうちは戻せる
-  M.days = Net.read('days', []); M.quiet = Net.read('quiet', false); Fx.hush(M.quiet);
+  M.days = Net.read('days', []);
   Fx.drag($('#sheet'), hide);
   const u0 = lastUi(); if (u0) { Object.assign(M, { tab: u0.tab, span: u0.span, tidy: u0.tidy, mode: u0.mode, list: u0.list }); if (M.list && !M.lists.some((l) => l.i === M.list)) M.list = null; }
   draw(1); if (u0?.sh) open(u0.sh); else if (!u0) Fx.stagger(document.querySelectorAll('#view .row'));

@@ -171,7 +171,6 @@ h2{margin-top:26px}.gap{margin-top:14px}.sw+section h2{margin-top:20px}.sw+.card
 /* 今日までの札、れんぞく記録、お祝い */
 .pill{flex:none;display:inline-flex;align-items:center;gap:4px;background:light-dark(#ffe9e6,#43201d);color:var(--red);font-size:13px;font-weight:700;line-height:1;border-radius:14px;padding:7px 10px 7px 7px;font-variant-numeric:tabular-nums}.b .pill svg.i{width:15px;height:15px;color:inherit;stroke-width:2.6}
 .prog{display:flex;align-items:center;gap:12px;margin:-6px 0 12px 4px}.prog>:first-child{flex:1;margin:0}.fire{display:flex;align-items:center;gap:3px;min-height:44px;padding:0 12px 0 8px;border-radius:22px;background:var(--card);font-weight:700;font-variant-numeric:tabular-nums;color:var(--sub);transition:transform .28s cubic-bezier(.3,1.7,.5,1)}.fire svg{color:light-dark(#b9b9c1,#5c5c63)}.fire.on{color:light-dark(#b34700,#ffb066)}.fire.on svg{color:#ff8a1f}.fire.dn{transform:scale(.92)}
-.cheer{position:absolute;z-index:8;pointer-events:none;white-space:nowrap;transform:translate(-50%,-30px) rotate(-3deg);background:linear-gradient(95deg,#5a4be8,#a93be6 55%,#e0448e);color:#fff;font-weight:700;font-size:17px;border-radius:16px;padding:7px 14px;box-shadow:0 6px 18px rgba(120,50,220,.35)}.cheer b{margin-right:8px;color:#ffe27a}
 .vx{width:112px;height:104px;display:block;margin:0 auto 6px;overflow:visible;transform-origin:50% 100%}.none{padding:22px 20px 26px}.none .vx{width:88px;height:82px;animation:sway 3.6s ease-in-out infinite}.none .vx+p{margin-top:4px}
 .vx .eyes{animation:blink 4.200s infinite;transform-origin:60px 54px}@keyframes blink{0%,94%,100%{transform:none}97%{transform:scaleY(.1)}}@keyframes sway{0%,100%{transform:rotate(-2.500deg)}50%{transform:rotate(2.500deg)}}
 #fest{position:absolute;inset:0;z-index:8;background:var(--bg);display:flex;flex-direction:column;padding:24px 20px calc(24px + env(safe-area-inset-bottom,0px));animation:dim2 .25s}@keyframes dim2{from{opacity:0}}#fest .fest{flex:1;display:grid;align-content:center}
@@ -181,7 +180,6 @@ h2{margin-top:26px}.gap{margin-top:14px}.sw+section h2{margin-top:20px}.sw+.card
 #fest .stat{animation:popin .5s .55s backwards cubic-bezier(.3,1.7,.5,1)}#fest .stat.s2{animation-delay:.7s}@keyframes popin{from{transform:scale(.5);opacity:0}}
 .huge{font-size:60px;font-weight:800;line-height:1.1;color:light-dark(#c65200,#ff9d4d);font-variant-numeric:tabular-nums}.huge small{font-size:20px;margin-left:6px}
 .week{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;background:var(--scard);border-radius:20px;padding:14px 8px;margin:18px 0 16px;font-size:14px;color:var(--sub)}.week i{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:var(--fill);margin:6px auto 0}.week .on i{background:#ff8a1f;color:#fff}.week .now{color:var(--ink);font-weight:700}.week svg{width:18px;height:18px;stroke-width:3.400}
-.sws{flex:none!important;width:52px;height:32px;border-radius:16px;background:light-dark(#d5d5dc,#5a5a60);padding:3px;transition:background-color .2s}.sws i{display:block;width:26px;height:26px;border-radius:50%;background:#fff;transition:transform .3s cubic-bezier(.3,1.5,.5,1)}[aria-pressed=true]>.sws{background:var(--go)}[aria-pressed=true]>.sws i{transform:translateX(20px)}
 #phone.kb{position:fixed;left:0;right:0;border-radius:0}#phone.kb #tabs{display:none}#phone.kb #sheet{max-height:100%;border-radius:20px 20px 0 0}#phone.kb #sheet header{padding:12px 0 2px}#phone.kb .big-yen{margin:4px 0 6px}#phone.kb #sheet .big-yen input{font-size:36px;padding:2px 0}#phone.kb .big-yen~.btn{margin-top:8px}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
@@ -209,11 +207,11 @@ h2{margin-top:26px}.gap{margin-top:14px}.sw+section h2{margin-top:20px}.sw+.card
 <symbol id="i-yen" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.500"/><path d="M8.800 7.500L12 12l3.200-4.500M12 12v5M9.300 12.300h5.400M9.300 14.700h5.400"/></symbol>
 <symbol id="i-out" viewBox="0 0 24 24"><path d="M13.500 4.500H19.500V10.500M19.500 4.500L11 13M10 5.500H6.500a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V14"/></symbol>
 </defs></svg>
-<script src="config.js?v=1798171380"></script>
-<script src="net.js?v=1798171380"></script>
-<script src="view.js?v=1798171380"></script>
-<script src="fx.js?v=1798171380"></script>
-<script src="trial.js?v=1798171380"></script>
-<script src="app.js?v=1798171380"></script>
+<script src="config.js?v=1798172402"></script>
+<script src="net.js?v=1798172402"></script>
+<script src="view.js?v=1798172402"></script>
+<script src="fx.js?v=1798172402"></script>
+<script src="trial.js?v=1798172402"></script>
+<script src="app.js?v=1798172402"></script>
 </body>
 </html>
