@@ -184,9 +184,13 @@ h2{margin-top:26px}.gap{margin-top:14px}.sw+section h2{margin-top:20px}.sw+.card
 .or{display:flex;align-items:center;gap:12px;color:var(--sub);font-size:15px;margin:16px 0 0}.or::before,.or::after{content:"";flex:1;height:1px;background:var(--line)}.one .or+.lab{margin-top:6px}
 #wt{display:flex;flex-wrap:wrap;gap:8px}#wt button{display:flex;align-items:center;gap:5px;min-height:44px;margin-top:10px;padding:0 12px;border-radius:22px;background:var(--go);color:var(--ongo);font-weight:600}#wt svg{width:18px;height:18px;stroke-width:3}#wt svg:last-child{width:15px;height:15px;opacity:.8}#wt .dn{transform:scale(.92)}
 .fld.due{margin-top:14px;overflow:hidden}
-.fly{position:absolute;left:0;top:0;z-index:7;pointer-events:none;max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:var(--go);color:var(--ongo);font-weight:700;border-radius:18px;padding:9px 16px;box-shadow:0 8px 22px rgba(0,0,0,.22)}
 #fest .fest>p{margin-top:24px;font-size:18px;font-weight:600}#fest>.btn+.btn{margin-top:10px;background:var(--card)}
-#phone.kb #ad{min-height:0;height:76px}#phone.kb .big-yen~.kind{display:none}
+#phone.kb #ad{min-height:0;height:76px}#phone.kb .big-yen~.kind{display:none}#amt::placeholder{font-size:34px}#phone.kb #ak .kind svg{display:none}
+/* ほんのり牛柄。見出しの後ろとお祝いの画面だけ */
+#view{background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 393 120'%3E%3Cpath fill='%23111114' fill-opacity='.05' d='M252 0c-7 20 8 37 34 36 20-1 25 14 47 12 27-2 31-23 60-19V0z M0 60c15-9 32 1 28 18-3 14-17 16-28 11z M146 0c1 12 14 20 31 16 13-3 21-8 19-16z M206 78c10-9 30-5 30 8 0 12-21 19-32 10-6-5-5-13 2-18z'/%3E%3C/svg%3E") top/100% auto no-repeat local}#fest{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 393 749'%3E%3Cpath fill='%23111114' fill-opacity='.06' d='M252 0c-7 20 8 37 34 36 20-1 25 14 47 12 27-2 31-23 60-19V0z M0 60c15-9 32 1 28 18-3 14-17 16-28 11z M146 0c1 12 14 20 31 16 13-3 21-8 19-16z M206 78c10-9 30-5 30 8 0 12-21 19-32 10-6-5-5-13 2-18z M330 560c18-12 44-6 63 8v96c-22 10-50 4-58-20-5-16-24-22-26-44-1-17 7-31 21-40z M0 640c26-10 58 0 60 26 2 24-20 30-24 52-2 14-16 22-36 22z M70 250c12-10 34-4 32 12-2 14-24 18-34 8-6-6-5-14 2-20z'/%3E%3C/svg%3E");background-size:cover}
+@media(prefers-color-scheme:dark){#view{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 393 120'%3E%3Cpath fill='%23fff' fill-opacity='.08' d='M252 0c-7 20 8 37 34 36 20-1 25 14 47 12 27-2 31-23 60-19V0z M0 60c15-9 32 1 28 18-3 14-17 16-28 11z M146 0c1 12 14 20 31 16 13-3 21-8 19-16z M206 78c10-9 30-5 30 8 0 12-21 19-32 10-6-5-5-13 2-18z'/%3E%3C/svg%3E")}#fest{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 393 749'%3E%3Cpath fill='%23fff' fill-opacity='.08' d='M252 0c-7 20 8 37 34 36 20-1 25 14 47 12 27-2 31-23 60-19V0z M0 60c15-9 32 1 28 18-3 14-17 16-28 11z M146 0c1 12 14 20 31 16 13-3 21-8 19-16z M206 78c10-9 30-5 30 8 0 12-21 19-32 10-6-5-5-13 2-18z M330 560c18-12 44-6 63 8v96c-22 10-50 4-58-20-5-16-24-22-26-44-1-17 7-31 21-40z M0 640c26-10 58 0 60 26 2 24-20 30-24 52-2 14-16 22-36 22z M70 250c12-10 34-4 32 12-2 14-24 18-34 8-6-6-5-14 2-20z'/%3E%3C/svg%3E")}}
+.okay{position:absolute;left:50%;top:44%;z-index:9;pointer-events:none;transform:translate(-50%,-50%);width:104px;height:104px;border-radius:50%;background:var(--go);display:grid;place-items:center;box-shadow:0 12px 34px rgba(0,0,0,.22)}.okay svg{width:62px;height:62px;fill:none;stroke:var(--ongo);stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+.one:not(.ghost){position:relative}.one{touch-action:pan-y;user-select:none;-webkit-user-select:none}.stamp{position:absolute;top:14px;padding:6px 16px;border-radius:14px;font-size:20px;font-weight:800;background:var(--fill);color:var(--ink);pointer-events:none;transition:transform .2s cubic-bezier(.3,1.7,.5,1)}.stamp.r{left:16px;background:var(--go);color:var(--ongo)}.stamp.l{right:16px}.one:has(.stamp) .big{opacity:.12}.stamp.hit{transform:scale(1.18)}
 #phone.kb{position:fixed;left:0;right:0;border-radius:0}#phone.kb #tabs{display:none}#phone.kb #sheet{max-height:100%;border-radius:20px 20px 0 0}#phone.kb #sheet header{padding:12px 0 2px}#phone.kb .big-yen{margin:4px 0 6px}#phone.kb #sheet .big-yen input{font-size:36px;padding:2px 0}#phone.kb .big-yen~.btn{margin-top:8px}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
@@ -214,11 +218,11 @@ h2{margin-top:26px}.gap{margin-top:14px}.sw+section h2{margin-top:20px}.sw+.card
 <symbol id="i-yen" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.500"/><path d="M8.800 7.500L12 12l3.200-4.500M12 12v5M9.300 12.300h5.400M9.300 14.700h5.400"/></symbol>
 <symbol id="i-out" viewBox="0 0 24 24"><path d="M13.500 4.500H19.500V10.500M19.500 4.500L11 13M10 5.500H6.500a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V14"/></symbol>
 </defs></svg>
-<script src="config.js?v=1798173896"></script>
-<script src="net.js?v=1798173896"></script>
-<script src="view.js?v=1798173896"></script>
-<script src="fx.js?v=1798173896"></script>
-<script src="trial.js?v=1798173896"></script>
-<script src="app.js?v=1798173896"></script>
+<script src="config.js?v=1798175066"></script>
+<script src="net.js?v=1798175066"></script>
+<script src="view.js?v=1798175066"></script>
+<script src="fx.js?v=1798175066"></script>
+<script src="trial.js?v=1798175066"></script>
+<script src="app.js?v=1798175066"></script>
 </body>
 </html>

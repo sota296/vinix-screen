@@ -54,12 +54,12 @@ window.Fx = (() => {
     /** 1件ずつの札が飛んでいき、次の札が出る。draw の前に呼び、返ってきたものを後で呼ぶ。 */
     card(to) {
       const el = document.querySelector('.one:not(.ghost)'); if (!el || calm()) return () => {};
-      const r = el.getBoundingClientRect(), b = layer().getBoundingClientRect(), g = el.cloneNode(true);
+      const tf = el.style.transform; el.style.transform = ''; const r = el.getBoundingClientRect(), b = layer().getBoundingClientRect(), g = el.cloneNode(true); el.style.transform = tf;
       return () => {
         g.inert = true; g.querySelectorAll('[id]').forEach((x) => x.removeAttribute('id'));
         g.className = 'card one ghost'; g.style.cssText = `left:${r.left - b.left}px;top:${r.top - b.top}px;width:${r.width}px;height:${r.height}px`; layer().append(g);
         const t = { left: 'translate(-115%,10px) rotate(-7deg)', right: 'translate(115%,10px) rotate(7deg)', down: 'translateY(60px) scale(.8)' }[to];
-        g.animate([{ transform: 'none', opacity: 1 }, { transform: t, opacity: to === 'down' ? 0 : 1 }], { duration: 300, easing: 'cubic-bezier(.4,0,.8,.6)', fill: 'forwards' }).finished.then(() => g.remove(), () => g.remove());
+        g.animate([{ transform: tf || 'none', opacity: 1 }, { transform: t, opacity: to === 'down' ? 0 : 1 }], { duration: 300, easing: 'cubic-bezier(.4,0,.8,.6)', fill: 'forwards' }).finished.then(() => g.remove(), () => g.remove());
         go(document.querySelector('.one:not(.ghost)'), [{ transform: 'scale(.94)', opacity: .5 }, { transform: 'scale(1)', opacity: 1 }], { duration: 340, easing: SPRING });
       };
     },
@@ -67,13 +67,47 @@ window.Fx = (() => {
     chip(el) { go(el, [{ transform: 'scale(.5)', opacity: 0 }, { transform: 'scale(1)', opacity: 1 }], { duration: 360, easing: SPRING }); go(el?.querySelector('svg'), [{ strokeDasharray: 24, strokeDashoffset: 24 }, { strokeDasharray: 24, strokeDashoffset: 0 }], { duration: 260, delay: 120, fill: 'backwards', easing: 'ease-out' }); },
     /** 欄が下へ開く（052） */
     open(el) { go(el, [{ height: 0, opacity: 0, marginTop: 0 }, { height: el.offsetHeight + 'px', opacity: 1 }], { duration: 260, easing: OUT }); },
-    /** 入れたものが、行き先のタブへ飛んでいき、着くとタブがはずむ（161） */
-    fly(text, to) {
-      if (!to || calm()) return;
-      const b = layer(), [x, y] = spot(to), p = document.createElement('div'), x0 = b.clientWidth / 2, y0 = b.clientHeight * .6, at = (l, t, k) => `translate(${l}px,${t}px) translate(-50%,-50%) scale(${k})`;
-      p.className = 'fly'; p.textContent = text; b.append(p);
-      const end = () => { p.remove(); go(to.querySelector('svg'), [{ transform: 'scale(.7)' }, { transform: 'scale(1.3)', offset: .45 }, { transform: 'scale(1)' }], { duration: 420, easing: 'ease-out' }); };
-      p.animate([{ transform: at(x0, y0 + 30, .8), opacity: 0 }, { transform: at(x0, y0, 1), opacity: 1, offset: .3, easing: 'cubic-bezier(.5,0,.9,.6)' }, { transform: at(x, y, .15), opacity: .9 }], { duration: 620, easing: OUT }).finished.then(end, end);
+    /** 登録できた：真ん中に丸が浮かび、チェックが書かれて消える（070・160 の考え方） */
+    check() {
+      const b = layer(), p = document.createElement('div'), end = () => p.remove(); b.querySelectorAll('.okay').forEach((e) => e.remove());
+      p.className = 'okay'; p.setAttribute('aria-hidden', 'true'); p.innerHTML = '<svg viewBox="0 0 24 24"><path d="M5.500 12.500l4.300 4.300 8.700-9.300"/></svg>'; b.append(p); buzz(12);
+      if (calm()) return void setTimeout(end, 800);
+      const C = 'translate(-50%,-50%) ';
+      p.animate([{ transform: C + 'scale(.3)', opacity: 0 }, { transform: C + 'scale(1.12)', opacity: 1, offset: .2 }, { transform: C + 'scale(1)', opacity: 1, offset: .32 }, { transform: C + 'scale(1)', opacity: 1, offset: .8 }, { transform: C + 'scale(.85)', opacity: 0 }], { duration: 1050, easing: 'ease-out' }).finished.then(end, end);
+      go(p.querySelector('path'), [{ strokeDasharray: 20, strokeDashoffset: 20 }, { strokeDasharray: 20, strokeDashoffset: 0 }], { duration: 280, delay: 170, fill: 'backwards', easing: 'ease-out' });
+      setTimeout(() => p.isConnected && spray(...spot(p), 10, 78, ['var(--go)', '#ffc83d'], 520), 150);
+    },
+    /** 戻した札が、出ていった方から帰ってくる */
+    back(way) { go(document.querySelector('.one:not(.ghost)'), [{ transform: { left: 'translate(-115%,10px) rotate(-7deg)', down: 'translateY(60px) scale(.8)' }[way] || 'translate(115%,10px) rotate(7deg)', opacity: way === 'down' ? 0 : 1 }, { transform: 'none', opacity: 1 }], { duration: 460, easing: 'cubic-bezier(.2,1.15,.4,1)' }); },
+    /** 戻した行が、右からすべって入る */
+    home(els) { els.filter(Boolean).slice(0, 12).forEach((e, i) => go(e, [{ transform: 'translateX(60%)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 380, delay: i * 40, fill: 'backwards', easing: 'cubic-bezier(.2,1.1,.4,1)' })); },
+    /** 整理の札を左右に払う（254）。acts は [左のボタン, 右のボタン]。払いきったら、そのボタンを押したのと同じ。 */
+    swipe(root, acts) {
+      let el = null, id = 0, x0 = 0, y0 = 0, dx = 0, t0 = 0, on = false, eat = false, side = [], tag = null;
+      const put = () => {
+        el.style.transform = `translateX(${dx}px) rotate(${dx / 22}deg)`; const b = side[dx > 0 ? 1 : 0], t = b ? b.textContent : '';
+        if (tag.textContent !== t) tag.textContent = t; tag.className = 'stamp ' + (dx > 0 ? 'r' : 'l'); tag.style.opacity = Math.min(Math.abs(dx) / 80, 1); tag.classList.toggle('hit', Math.abs(dx) > 96);
+      };
+      const drop = () => { const from = el.style.transform; el.style.transform = ''; tag.remove(); go(el, [{ transform: from }, { transform: 'none' }], { duration: 380, easing: SPRING }); };
+      root.addEventListener('pointerdown', (e) => { eat = false; const c = e.target.closest('.one'); if (!c || !e.isPrimary || on) return; el = c; id = e.pointerId; x0 = e.clientX; y0 = e.clientY; dx = 0; t0 = performance.now(); });
+      root.addEventListener('pointermove', (e) => {
+        if (!el || e.pointerId !== id) return; dx = e.clientX - x0;
+        if (!on) {
+          if (Math.abs(e.clientY - y0) > 10 && Math.abs(e.clientY - y0) > Math.abs(dx)) { el = null; return; }
+          if (Math.abs(dx) < 10) return;
+          on = true; root.setPointerCapture(id); held?.classList.remove('dn'); held = null; side = acts(el); tag = document.createElement('div'); el.append(tag);
+        }
+        put();
+      });
+      const end = (e) => {
+        if (!el || e.pointerId !== id) return; const c = el; if (!on) { el = null; return; }
+        on = false; eat = true; setTimeout(() => { eat = false; }, 60);
+        const b = side[dx > 0 ? 1 : 0], far = Math.abs(dx) > 96 || (Math.abs(dx) > 36 && Math.abs(dx) / (performance.now() - t0) > .6);
+        if (e.type === 'pointerup' && far && b && !b.disabled) { tag.remove(); buzz(10); b.click(); if (c.isConnected && c.style.transform) drop(); } else drop();
+        el = null;
+      };
+      root.addEventListener('pointerup', end); root.addEventListener('pointercancel', end);
+      root.addEventListener('click', (e) => { if (eat && e.isTrusted) { e.stopPropagation(); e.preventDefault(); } }, true);
     },
     /** 画面の切りかえ */
     page(el, dir) { go(el, [{ transform: `translateX(${dir * 22}px)`, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 240, easing: OUT }); },
