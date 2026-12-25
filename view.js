@@ -5,7 +5,7 @@ window.View = (() => {
   /* 日付は、どこにいても日本の日付で数える */
   const jst = (ms) => new Date(ms + 324e5), iso = (d) => d.toISOString().slice(0, 10);
   const dayOf = (ms) => iso(jst(ms)), hm = (ms) => { const d = jst(ms); return d.getUTCHours() + ':' + pad(d.getUTCMinutes()); };
-  const M = { span: '今日', T: dayOf(Date.now()), items: [], evs: [], lists: [], ask: false, hist: [], tab: '今日', tidy: 'Inbox', list: null, skip: [], sel: null, mode: 'one', all: false, sh: null, drafts: {}, offline: false, loading: true, at: 0, days: [], peak: 0, by: '', tell: null, front: null, waiting: 0, stop: '' };
+  const M = { span: '今日', T: dayOf(Date.now()), items: [], evs: [], lists: [], ask: false, hist: [], tab: '今日', tidy: 'Inbox', list: null, skip: [], sel: null, mode: 'one', all: false, sh: null, drafts: {}, offline: false, loading: true, at: 0, days: [], peak: 0, by: '', tells: [], ti: 0, front: null, waiting: 0, stop: '' };
   const num = (s) => Date.parse(s + 'T00:00:00Z'), diff = (s) => Math.round((num(s) - num(M.T)) / 864e5), day = (n) => iso(new Date(num(M.T) + n * 864e5));
   const md = (s) => { const d = new Date(num(s)); return `${d.getUTCMonth() + 1}/${d.getUTCDate()}(${'日月火水木金土'[d.getUTCDay()]})`; };
   const dn = (s) => ({ 0: '今日', 1: '明日' }[diff(s)] ?? md(s));
@@ -89,10 +89,15 @@ window.View = (() => {
   /* ---- リストの一言。とっておいたものを、VINIX が思い出す ---- */
   const LIKE = { なりたい: 'に|なりたい', 鑑賞: 'を|観たい', 近場: 'に|行きたい', 料理: 'を|料理したい', 旅行: 'に|旅したい', 売却: 'を|売りたい', 購入: 'が|ほしい', 読書: 'を|読みたい', 交流: 'に|会いたい', 体験: 'を|やりたい' };
   const kept = () => live().filter((x) => !x.done && M.lists.some((l) => l.i === x.where && l.n !== 'メモ'));
+  /* 一言は横にならび、払うと次・戻すと前。M.tells=出した順（先の分も）、M.ti=いまの場所。日が決まったものは飛ばす */
+  const tells = () => { const ok = new Map(kept().map((x) => [x.id, x])); return M.tells.map((i, n) => ({ x: ok.get(i), n })).filter((q) => q.x); };
+  const words = (x) => {
+    const n = name(x.where), k = LIKE[n] || Object.values(LIKE).find((v) => v.endsWith('|' + n)), end = /[ぁ-ん。！!？?…]$/.test(x.t);
+    return `<button class="bub" data-a="sheet" data-v="date" data-i="${E(x.id)}"><b>${E(x.t)}</b><span>${k && !end ? k.replace('|', '') + 'って言ってた' : k ? 'って言ってた' : '、覚えてる'}モ〜〜</span>${ic('today')}<i class="sr">日を決める</i></button>`;
+  };
   const tell = () => {
-    const x = kept().find((y) => y.id === M.tell), n = x && name(x.where), k = x && (LIKE[n] || Object.values(LIKE).find((v) => v.endsWith('|' + n))), end = x && /[ぁ-ん。！!？?…]$/.test(x.t);
-    const say = !x ? '<b>とっておきたいこと</b><span>、教えてモ〜〜</span>' : `<b>${E(x.t)}</b><span>${k && !end ? k.replace('|', '') + 'って言ってた' : k ? 'って言ってた' : '、覚えてる'}モ〜〜</span>`;
-    return `<div class="tell">${hx(`<button class="face" data-a="next" aria-label="つぎの一言">${vx('wave')}</button>`)}<div class="bub"><button data-a="next">${say}</button>${x ? `<button class="plain" data-a="sheet" data-v="date" data-i="${E(x.id)}">日を決める</button>` : ''}</div></div>`;
+    const a = tells();
+    return `<div class="tell">${vx('wave')}<div class="reel">${a.length ? a.map((q) => words(q.x)).join('') : `<button class="bub" data-a="sheet" data-v="add" data-w="${E(M.lists[0]?.i || 'inbox')}"><b>とっておきたいこと</b><span>、教えてモ〜〜</span></button>`}</div></div>`;
   };
 
   /** k番目の操作を戻すとき、一緒に戻さないと食いちがうもの：同じタスクを、あとから変えた操作 */
@@ -251,5 +256,5 @@ ${trip ? `<span class="lab">行き帰り</span><ul class="card">${[['行き', 'f
     },
     help: () => ['Makiba の使い方', `<div class="card" style="padding:4px 18px 14px">${[['今日', '丸を押すと完了。名前を押すと、日付や期限を変えられます。'], ['整理', 'たまったものを1件ずつ片づけます。カードを右へ大きく払うと「今日」、左なら「スキップ」。途中で離せば戻ります。一覧で選んで、まとめて動かすこともできます。'], ['リスト', '行きたい所やほしい物を、とっておく場所です。'], ['精算', 'もらうお金と、はらうお金を、人ごとにまとめます。＋で記録します。上の金額を押すと、その分だけ出ます。一覧はコピーして送れます。'], ['＋', '1件ずつ、続けて入れられます。入れたものを押すと直せて、右の×で消せます。「今日 牛乳を買う」と書くと、今日のタスクになります。「明日 」も使えます。'], ['↩', '押しまちがえたら右上のこのボタン。タブを移っても、開き直しても、その日のうちは1つずつ選んで戻せます。まちがえて戻したら「戻さない」で取り消せます。'], ['話して追加', 'トークのマイクで話すと、用件ごとに分けて Inbox に入れます。']].map(([a, b]) => `<p style="margin-top:12px"><b>${a}</b><br><span class="n">${b}</span></p>`).join('')}</div>`]
   };
-  return { memo, M, V, S, G, E, ic, cnt, rest, TIDY, kindOf, chips, pickCal, gotRows, chain, hx, payText, kept, sub, row, score, DIR, vx, season, streak, fin, live, late, find, name, day, dayOf, hm, md, dn, diff, yen };
+  return { memo, M, V, S, G, E, tells, ic, cnt, rest, TIDY, kindOf, chips, pickCal, gotRows, chain, hx, payText, kept, sub, row, score, DIR, vx, season, streak, fin, live, late, find, name, day, dayOf, hm, md, dn, diff, yen };
 })();

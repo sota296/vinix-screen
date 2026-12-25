@@ -1,6 +1,6 @@
 /* 1枚画面の動き（SPEC-006）。すべての変更は op() を通り、先に画面を変えてから保存する。 */
 (() => {
-  const { M, V, S, G, E, ic, cnt, rest, TIDY, kindOf, chips, pickCal, gotRows, chain, hx, payText, kept, sub, row, score, DIR, vx, streak, fin, live, late, find, name, day, dayOf, hm, md, dn, diff, yen } = View;
+  const { M, V, S, G, E, ic, cnt, rest, TIDY, kindOf, chips, pickCal, gotRows, chain, hx, payText, kept, tells, sub, row, score, DIR, vx, streak, fin, live, late, find, name, day, dayOf, hm, md, dn, diff, yen } = View;
   const $ = (s) => document.querySelector(s), clone = (o) => JSON.parse(JSON.stringify(o));
   let again = null, told = Net.read('told', []), back, tId, lock = 0, pos = {}, redo = null, loadedAt = 0, reading = false, want = false;
   M.drafts = Net.read('draft', {});
@@ -50,24 +50,38 @@
   /* ---- 描く ---- */
   /* 保存の答えなど、うしろで起きた変化を描く。指が触れているあいだは待つ（押したボタンが入れかわって、押せなくなるため）。 */
   let touching = false, later = false, shown = '', wide = '', bye = 0;
-  const redraw = () => { if (touching || Fx.busy()) later = true; else if (!M.sh) draw(); };
+  const redraw = () => { if (touching || gliding || Fx.busy()) later = true; else if (!M.sh) draw(); };
   let tEnd; document.addEventListener('pointerdown', () => { clearTimeout(tEnd); touching = true; }, true); // すぐつかみ直したときに、前の指の「離した」で描き直さない
   for (const n of ['pointerup', 'pointercancel']) document.addEventListener(n, () => { clearTimeout(tEnd); tEnd = setTimeout(() => { touching = false; if (later) { later = false; redraw(); } }, 420); }, true);
   /* LINE は開いてすぐ1回、画面を読み直すことがある。どこを見ていたかを覚えて、続きから出す。 */
   const UI = 'vinix.ui', keepUi = () => { try { sessionStorage.setItem(UI, JSON.stringify({ at: Date.now(), tab: M.tab, span: M.span, tidy: M.tidy, mode: M.mode, list: M.list, sh: M.sh?.n === 'add' ? (M.sh.w === 'pay' ? 'pay' : 'add') : null })); } catch { /* 覚えられなくても動く */ } };
   const lastUi = () => { try { const u = JSON.parse(sessionStorage.getItem(UI)); return u && Date.now() - u.at < 60000 ? u : null; } catch { return null; } };
-  /** VINIX が思い出すものを選ぶ。全部をひとまわりするまで、同じものは出さない。 */
-  function pick() {
-    const a = kept().map((x) => x.id); let b = a.filter((i) => !told.includes(i) && i !== M.tell);
-    if (!b.length) { told = []; b = a.filter((i) => i !== M.tell); }
-    const i = b.length ? b[Math.floor(Math.random() * b.length)] : a[0]; M.tell = i || null; if (i) { told = told.filter((q) => q !== i).concat(i).slice(-200); Net.write('told', told); }
+  /** VINIX の一言を、先の3つまで足しておく。順番はくじ引きで、全部をひとまわりするまで同じものは出さない。 */
+  function pick(go) {
+    const all = kept().map((x) => x.id), pos = () => tells().filter((q) => q.n < M.ti).length; let bag = [];
+    if (go && tells().some((q) => q.n > M.ti)) M.ti = tells().find((q) => q.n > M.ti).n;
+    while (all.length && tells().length < (all.length > 1 ? pos() + 4 : 1)) {
+      const last = M.tells.at(-1), ahead = M.tells.slice(M.ti); bag = all.filter((i) => !told.includes(i) && !ahead.includes(i));
+      if (!bag.length) { told = []; bag = all.filter((i) => i !== last && !ahead.slice(1 - all.length).includes(i)); } if (!bag.length) bag = all.filter((i) => i !== last);
+      M.tells.push(bag[Math.floor(Math.random() * bag.length)]);
+    }
+    const now = tells()[pos()] || tells().at(-1); if (!now) return; M.ti = now.n;
+    told = told.filter((q) => q !== now.x.id).concat(now.x.id).slice(-200); Net.write('told', told);
   }
+  /* 払って止まったところを、いまの一言にする。止まるまでは描き直さない。 */
+  let gliding = 0; const step = (r) => (r.children[1] ? r.children[1].offsetLeft - r.children[0].offsetLeft : 1);
+  const reel = () => { const r = $('.reel'); if (r) r.scrollLeft = Math.max(0, tells().findIndex((q) => q.n === M.ti)) * step(r); };
+  const rested = () => {
+    gliding = 0; const r = $('.reel'), q = r && tells()[Math.round(r.scrollLeft / step(r))];
+    if (q && q.n !== M.ti) { M.ti = q.n; const n = r.children.length; pick(); const a = document.createElement('div'); a.innerHTML = V[M.tab](); [...a.querySelectorAll('.bub')].slice(n).forEach((e) => r.append(e)); shown = a.innerHTML; Fx.nod($('.tell .vx')); }
+    if (later) { later = false; redraw(); }
+  };
   let nums = {}; // 前に出していた数。変わったときだけ動かす
   function draw(t) {
     keepUi(); if (t) wide = '';
-    if (M.tab === 'リスト' && !M.list && (t || !kept().some((x) => x.id === M.tell))) pick();
+    if (M.tab === 'リスト' && !M.list && (t || !tells().some((q) => q.n === M.ti) || tells().at(-1).n === M.ti)) pick(t);
     const v = $('#view'), y = v.scrollTop, ae = document.activeElement, fk = v.contains(ae) && ae.dataset.a && `[data-a="${ae.dataset.a}"][data-v="${CSS.escape(ae.dataset.v || '')}"]`, qv = $('#q')?.value, o = $('details')?.open, typing = ae?.id === 'q';
-    const html = V[M.tab](); if (html !== shown || t) v.innerHTML = shown = html; if (o && $('details')) $('details').open = true; v.scrollTop = t ? 0 : y;
+    const html = V[M.tab](); if (html !== shown || t) { v.innerHTML = shown = html; reel(); } if (o && $('details')) $('details').open = true; v.scrollTop = t ? 0 : y;
     if (!t && $('#q')) { if (qv) { $('#q').value = qv; search(); } if (typing) $('#q').focus({ preventScroll: true }); }
     if (fk) v.querySelector(fk)?.focus({ preventScroll: true });
     const n = rest(), bk = M.sel && M.tab === '整理';
@@ -344,7 +358,6 @@
       M.front = null; M.skip = [...M.skip.filter((y) => y !== i), i]; const next = Fx.card('left'); snap(); draw(); next();
     },
     by(v) { M.by = M.by === v ? '' : v; draw(); Fx.pop($(`.tile[data-v="${v}"]`)); document.querySelectorAll('#view section').forEach((e) => Fx.page(e, 1)); },
-    next() { pick(); const y = $('#view').scrollTop; draw(); $('#view').scrollTop = y; Fx.tell($('.tell')); Fx.buzz(8); },
     async copy(v, e) {
       const t = payText(v); let done = false; try { await navigator.clipboard.writeText(t); done = true; } catch { const a = document.createElement('textarea'); a.value = t; a.style.cssText = 'position:fixed;top:0;opacity:0'; document.body.append(a); a.select(); try { done = document.execCommand('copy'); } catch { /* 下で知らせる */ } a.remove(); }
       if (done && e) { const i = e.querySelector('svg'); if (i) { const o = e.innerHTML; e.innerHTML = ic('ok'); Fx.pop(e.firstChild); setTimeout(() => { if (e.isConnected) e.innerHTML = o; }, 1500); } Fx.buzz(10); }
@@ -452,7 +465,7 @@
   M.days = Net.read('days', []);
   Fx.drag($('#sheet'), hide);
   Fx.swipe($('#view'), (e) => [e.querySelector('[data-a=skip]'), e.querySelector('[data-a=plan][data-f=plan]')]);
-  Fx.flick($('#view'), '.tell', () => { lock = performance.now() + 60; A.next(); });
+  $('#view').addEventListener('scroll', (e) => { if (e.target.className === 'reel') { clearTimeout(gliding); gliding = setTimeout(rested, 110); } }, true);
   /* 書いている途中にボタンを押しても、キーボードを閉じない（画面が上下に動かないように） */
 const writing = () => /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName) && $('#sheet').contains(document.activeElement), low = (t) => t.closest('#sheet.low') && !t.closest('input,textarea,label,[data-a=hide]');
   /* カレンダーは、横に払うと前後の月へ。指についてきて、足りなければ戻る。 */
