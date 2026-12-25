@@ -174,7 +174,7 @@
     const next = extra && !ids.length ? () => {} : Fx.card(where); M.front = null; // 追加は、後ろの札を動かさない
     if (!b.length) M.hist.shift(); // 新しいリストだけのときは、戻すものがない
     snap(); draw(); if (!stay) toast(msg, b.length ? UN : ''); if (one && M.tab === '整理') { if (!stay) Fx.buzz(10); next(); if (where === 'right' && !extra) { if (!cnt(G[M.tidy]())) Fx.party(); } }
-    if (one) lock = performance.now() + 450; // 画面が入れかわった直後は、二度押しを受けない
+    if (one && !stay) lock = performance.now() + 450; // 画面が入れかわった直後は、二度押しを受けない
     return true;
   };
   /** k番目の操作を戻す。同じものをあとで変えていたら、それも一緒に、新しい順に戻す。 */
@@ -277,7 +277,7 @@
   };
   /** 1件入ったあと：上に積んで、続けて書けるようにする。履歴には1件ずつ残し、続けて入れた分（同じ g）は、まとめても戻せる。 */
   const entered = (id, form0) => {
-    const s = M.sh, h = M.hist[0]; h.run = 'add'; h.g = s.g = s.g || uid(); h.form = s.fix ? null : form0;
+    const s = M.sh, h = M.hist[0]; s.at = performance.now(); h.run = 'add'; h.g = s.g = s.g || uid(); h.form = s.fix ? null : form0;
     if (!s.fix) s.got.push(id); const li = s.got.indexOf(id); s.fix = null; s.raw = false; s.pick = s.dl = s.plan = '';
     if (s.w === 'pay') { fill({ who: '', what: '', put: '' }); keep('pay'); } else { $('#ad').value = ''; keep('add'); } snap();
     $('#got').innerHTML = gotRows(); const e = $('#got').children[li]; $('#got').scrollTop = e.offsetTop - 40; Fx.got(e); bad(''); words(); if (document.activeElement !== field()) field().focus({ preventScroll: true });
@@ -339,7 +339,8 @@
     pick(v) { M.sh.pick = v; words(); },
     strip(v) { const s = M.sh, k = s.pick; s.pick = ''; if (v) { if (line().day && k === 'plan') s.raw = true; s[k] = v === 'none' ? '' : v; if (s[k]) s.w = 'my'; } bad(''); addKeep(); words(); },
     add() {
-      const s = M.sh; if (s.w === 'pay') return A.pay('', $('#fp .send'));
+      const s = M.sh; if (performance.now() - (s.at || -999) < 500 && !(s.w === 'pay' ? $('#who').value + $('#what').value + $('#amt').value : $('#ad').value).trim()) return; // ↑の二度押しで閉じない
+      if (s.w === 'pay') return A.pay('', $('#fp .send'));
       const a = line(), dl = s.dl, w = a.day || dl ? 'my' : s.w, plan = a.day ? a.plan : w === 'my' ? s.plan : '';
       if (!a.t) return s.got.length ? hide() : bad('何を追加するか書いてモ〜〜', '#ad'); if (a.t.length > 500) return bad('長すぎるモ〜〜。500文字までにしてモ〜〜', '#ad');
       if ((plan && plan < M.T) || (dl && dl < M.T)) return bad('日にちは、今日からあとにしてモ〜〜');
