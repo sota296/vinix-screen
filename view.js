@@ -51,8 +51,13 @@ window.View = (() => {
   /* VINIX の顔。大きな節目と、何もないときだけに出す（ふだんの画面では、じゃまにならないように）。 */
   /* VINIX（M6-B）。体の下が画像の下の端で切れているので、必ずカードのふちに立たせる。wave=手をふる、joy=両手をあげる、rest=ほおづえ */
   const VX = { wave: 425, joy: 404, rest: 410 };
-  const vx = (mood = 'wave') => `<img class="vx ${mood}" src="vx-${mood}.webp" width="420" height="${VX[mood]}" alt="" draggable="false">`;
-  for (const k in VX) new Image().src = `vx-${k}.webp`; // 出す時に、遅れて現れないように
+  /* 季節の着せかえ。[名前, 始まり, 終わり, 絵の高さ]。日本の日付で自動で変わる。絵（vx-名前-ポーズ.webp）ができた季節から足す。
+     決めた期間：お正月 1/1〜1/7、桜 3/25〜4/7、夏 7/20〜8/31、ハロウィン 10/25〜10/31、クリスマス 12/18〜12/25 */
+  const SEASONS = [['xmas', '12-18', '12-25', VX]];
+  const season = () => SEASONS.find((s) => (M.season ? s[0] === M.season : M.T.slice(5) >= s[1] && M.T.slice(5) <= s[2]));
+  const pic = (mood, s = season()) => `vx-${s ? s[0] + '-' : ''}${mood}.webp`;
+  const vx = (mood = 'wave', s = season()) => `<img class="vx ${mood}${s ? ' ' + s[0] : ''}" src="${pic(mood, s)}" width="420" height="${(s ? s[3] : VX)[mood]}" alt="" draggable="false">`;
+  setTimeout(() => { for (const k in VX) new Image().src = pic(k); }); // 出す時に、遅れて現れないように
   const none = (t, mood) => `<div class="card none${mood ? ' perch' : ''}">${mood ? vx(mood) : ''}<p>${t}</p></div>`;
   const gauge = (done, all, say) => `<div class="gauge" role="progressbar" aria-label="${say}" aria-valuemax="${all}" aria-valuenow="${done}"><b style="width:${Math.max(done / all * 100, 4)}%"></b></div>`;
   /** れんぞく記録。1日に1つでも終わらせた日を数える。今日がまだなら、きのうまでの数。 */
@@ -246,5 +251,5 @@ ${trip ? `<span class="lab">行き帰り</span><ul class="card">${[['行き', 'f
     },
     help: () => ['Makiba の使い方', `<div class="card" style="padding:4px 18px 14px">${[['今日', '丸を押すと完了。名前を押すと、日付や期限を変えられます。'], ['整理', 'たまったものを1件ずつ片づけます。カードを右へ大きく払うと「今日」、左なら「スキップ」。途中で離せば戻ります。一覧で選んで、まとめて動かすこともできます。'], ['リスト', '行きたい所やほしい物を、とっておく場所です。'], ['精算', 'もらうお金と、はらうお金を、人ごとにまとめます。＋で記録します。上の金額を押すと、その分だけ出ます。一覧はコピーして送れます。'], ['＋', '1件ずつ、続けて入れられます。入れたものを押すと直せて、右の×で消せます。「今日 牛乳を買う」と書くと、今日のタスクになります。「明日 」も使えます。'], ['↩', '押しまちがえたら右上のこのボタン。タブを移っても、開き直しても、その日のうちは1つずつ選んで戻せます。まちがえて戻したら「戻さない」で取り消せます。'], ['話して追加', 'トークのマイクで話すと、用件ごとに分けて Inbox に入れます。']].map(([a, b]) => `<p style="margin-top:12px"><b>${a}</b><br><span class="n">${b}</span></p>`).join('')}</div>`]
   };
-  return { memo, M, V, S, G, E, ic, cnt, rest, TIDY, kindOf, chips, pickCal, gotRows, chain, hx, payText, kept, sub, row, score, DIR, vx, streak, fin, live, late, find, name, day, dayOf, hm, md, dn, diff, yen };
+  return { memo, M, V, S, G, E, ic, cnt, rest, TIDY, kindOf, chips, pickCal, gotRows, chain, hx, payText, kept, sub, row, score, DIR, vx, season, streak, fin, live, late, find, name, day, dayOf, hm, md, dn, diff, yen };
 })();
