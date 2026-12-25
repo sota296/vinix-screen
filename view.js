@@ -5,7 +5,7 @@ window.View = (() => {
   /* 日付は、どこにいても日本の日付で数える */
   const jst = (ms) => new Date(ms + 324e5), iso = (d) => d.toISOString().slice(0, 10);
   const dayOf = (ms) => iso(jst(ms)), hm = (ms) => { const d = jst(ms); return d.getUTCHours() + ':' + pad(d.getUTCMinutes()); };
-  const M = { span: '今日', T: dayOf(Date.now()), items: [], evs: [], lists: [], ask: false, hist: [], tab: '今日', tidy: 'Inbox', list: null, skip: [], sel: null, mode: 'one', all: false, sh: null, drafts: {}, offline: false, loading: true, at: 0, days: [], peak: 0, by: 'dir', front: null, waiting: 0, stop: '' };
+  const M = { span: '今日', T: dayOf(Date.now()), items: [], evs: [], lists: [], ask: false, hist: [], tab: '今日', tidy: 'Inbox', list: null, skip: [], sel: null, mode: 'one', all: false, sh: null, drafts: {}, offline: false, loading: true, at: 0, days: [], peak: 0, by: '', tell: null, front: null, waiting: 0, stop: '' };
   const num = (s) => Date.parse(s + 'T00:00:00Z'), diff = (s) => Math.round((num(s) - num(M.T)) / 864e5), day = (n) => iso(new Date(num(M.T) + n * 864e5));
   const md = (s) => { const d = new Date(num(s)); return `${d.getUTCMonth() + 1}/${d.getUTCDate()}(${'日月火水木金土'[d.getUTCDay()]})`; };
   const dn = (s) => ({ 0: '今日', 1: '明日' }[diff(s)] ?? md(s));
@@ -68,6 +68,27 @@ window.View = (() => {
   /** 今日の分：終わった数と、全部の数 */
   const score = () => { const left = cnt(G.due()) + cnt(G.plan()), done = fin().length; return { left, done, all: left + done }; };
 
+  /* ---- 精算の数え方。もらう分とはらう分は、混ぜずに両方見せる ---- */
+  const sum = (a, d) => { const l = a.filter((x) => x.dir === d && !x.done); return { sum: l.reduce((t, x) => t + (x.amt || 0), 0), un: l.filter((x) => x.amt == null).length }; };
+  const people = (a, f = '') => {
+    const all = a.filter((x) => x.who && (!f || x.dir === f));
+    return [...new Set(all.map((x) => x.who))].map((n) => {
+      const l = all.filter((x) => x.who === n), p = sum(l, '請求'), q = sum(l, '支払い'), net = p.sum - q.sum, un = p.un + q.un, more = un ? `＋未定${un}件` : '';
+      return { n, l, net, say: net ? `${yen(Math.abs(net))}${net > 0 ? 'もらう' : 'はらう'}` : p.sum ? '差し引き0円' : un ? '未定' : '0円', both: p.sum && q.sum ? `もらう ${yen(p.sum)}、はらう ${yen(q.sum)}${more && '、' + more}` : net ? more : '' };
+    }).sort((x, y) => Math.abs(y.net) - Math.abs(x.net));
+  };
+  /** 貼り付け用の文字。n が空なら全員分 */
+  const payText = (n) => people(live().filter((x) => x.where === 'pay' && !x.done), DIR[M.by] ? M.by : '').filter((p) => !n || p.n === n).map((p) => [p.n, ...p.l.map((x) => `・${x.what || DIR[x.dir]}${x.reg ? `（${+x.reg.slice(5, 7)}/${+x.reg.slice(8)}）` : ''} ${x.amt == null ? '未定' : (x.dir === '支払い' ? '−' : '') + yen(x.amt)}`), `合計 ${p.say}${p.both && /未定/.test(p.both) ? '（未定をのぞく）' : ''}`].join('\n')).join('\n\n');
+
+  /* ---- リストの一言。とっておいたものを、VINIX が思い出す ---- */
+  const LIKE = { なりたい: 'に|なりたい', 鑑賞: 'を|観たい', 近場: 'に|行きたい', 料理: 'を|料理したい', 旅行: 'に|旅したい', 売却: 'を|売りたい', 購入: 'が|ほしい', 読書: 'を|読みたい', 交流: 'に|会いたい', 体験: 'を|やりたい' };
+  const kept = () => live().filter((x) => !x.done && M.lists.some((l) => l.i === x.where && l.n !== 'メモ'));
+  const tell = () => {
+    const x = kept().find((y) => y.id === M.tell), n = x && name(x.where), k = x && (LIKE[n] || Object.values(LIKE).find((v) => v.endsWith('|' + n))), end = x && /[ぁ-ん。！!？?…]$/.test(x.t);
+    const say = !x ? '<b>とっておきたいこと</b><span>、教えてモ〜〜</span>' : `<b>${E(x.t)}</b><span>${k && !end ? k.replace('|', '') + 'って言ってた' : k ? 'って言ってた' : '、覚えてる'}モ〜〜</span>`;
+    return `<div class="tell"><button class="face" data-a="next" aria-label="つぎの一言">${vx('calm')}</button><div class="bub"><button data-a="next">${say}</button>${x ? `<button class="plain" data-a="sheet" data-v="date" data-i="${E(x.id)}">日を決める</button>` : ''}</div></div>`;
+  };
+
   const V = {
     今日() {
       const ev = M.evs, { left, done, all } = score(), ask = ev.some((x) => x.k === 'unknown' && x.d > M.T);
@@ -100,12 +121,13 @@ window.View = (() => {
         const m = mm ? `<button class="btn" data-a="to" data-i="${id}" data-v="${E(mm)}">メモ</button>` : '';
         const li = (hint ? `<button class="btn" data-a="to" data-i="${id}" data-v="${E(hint.i)}">${E(hint.n)}</button>` : '') + m + `<button class="btn" data-a="sheet" data-v="pick" data-i="${id}"${hint && m ? '' : ` style="grid-column:span ${hint || m ? 2 : 3}"`}>${hint ? 'ほか' : 'リストを選ぶ'}</button>`;
         const lst = `<p class="or">または</p><span class="lab">リストに入れる</span><div class="g3">${li}</div>`;
-        b = `<div class="card one"><div class="ttl"><p class="big">${E(x.t)}</p>${u ? `<p class="meta" style="font-size:16px">${u}</p>` : ''}</div>${{
+        const nx = [...q.filter((y) => !skip.includes(y.id)), ...skip.map((i) => q.find((y) => y.id === i)).filter(Boolean)].find((y) => y !== x);
+        b = `<div class="deck"><div class="card one"><div class="ttl"><p class="big">${E(x.t)}</p>${u ? `<p class="meta" style="font-size:16px">${u}</p>` : ''}</div>${{
           'Inbox': () => `<span class="lab">いつやる？</span>${dates(x.id, '日付なし')}${lst}`,
           '日付なし': () => `<span class="lab">いつやる？</span>${dates(x.id)}${lst}`,
           '遅延': () => `<span class="lab">いつやる？</span>${dates(x.id, x.rep ? '' : '日付なし')}`,
           '期限切れ': () => `${x.kl || x.rep ? '' : `<span class="lab">期限を延ばす</span>${dates(x.id, '', 'due')}`}<span class="lab">いつやる？</span>${dates(x.id)}`
-        }[tidy]()}<div class="${tidy === 'Inbox' ? 'g2' : 'g3'}" style="margin-top:28px">${tidy === 'Inbox' ? '' : `<button class="btn" data-a="done" data-v="${id}">完了</button>`}<button class="btn" data-a="skip" data-i="${id}">スキップ</button><button class="btn del" data-a="del" data-i="${id}"${x.rep ? ' disabled' : ''}>削除</button></div></div>`;
+        }[tidy]()}<div class="${tidy === 'Inbox' ? 'g2' : 'g3'}" style="margin-top:28px">${tidy === 'Inbox' ? '' : `<button class="btn" data-a="done" data-v="${id}">完了</button>`}<button class="btn" data-a="skip" data-i="${id}">スキップ</button><button class="btn del" data-a="del" data-i="${id}"${x.rep ? ' disabled' : ''}>削除</button></div></div>${nx ? `<div class="card next" aria-hidden="true"><p class="big">${E(nx.t)}</p></div>` : ''}</div>`;
       } else b = `<ul class="card">${q.map((x) => (sel ? `<li class="row pick${sel.has(x.id) ? ' on' : ''}"><button class="b" style="padding-left:0" data-a="tick" data-v="${E(x.id)}" aria-pressed="${sel.has(x.id)}"><span class="chk" style="flex:none"><i>${ic('ok')}</i></span><span style="flex:1;overflow-wrap:anywhere">${E(x.t)}${sub(x) ? `<small>${sub(x)}</small>` : ''}</span></button></li>` : row(x))).join('')}</ul>`;
       return top('整理', '', tot ? `あと${tot}件だモ〜〜` : 'すっきりしたモ〜〜') + (M.at && M.peak ? gauge(M.peak - tot, M.peak, '整理の進み') : '') + `<div class="stk">${seg}${bar}</div>` + b;
     },
@@ -114,23 +136,16 @@ window.View = (() => {
         const a = live().filter((x) => x.where === M.list), n = E(name(M.list));
         return banner() + `<div class="top" style="align-items:center"><button class="plain" data-a="list" data-v="" style="flex:1;display:flex;align-items:center;margin:8px 0 0 -8px">${ic('back')}リスト</button>${tools()}</div><div style="padding:4px 4px 16px"><h1>${n}</h1></div>` + (a.length ? `<ul class="card">${a.map((x) => row(x)).join('')}</ul>` : '<div class="card none">まだ何もないモ〜〜</div>') + `<button class="btn" style="margin-top:14px" data-a="sheet" data-v="add" data-w="${E(M.list)}">追加</button>`;
       }
-      const kept = live().filter((x) => M.lists.some((l) => l.i === x.where && l.n !== 'メモ')), x = kept[num(M.T) / 864e5 % (kept.length || 1)];
-      const say = !x ? 'とっておきたいこと、教えてモ〜〜' : `「${E(x.t)}」${['近場', '旅行'].includes(name(x.where)) ? 'に行きたいって言ってたモ〜〜' : '、覚えているモ〜〜'}`;
-      return top('リスト', '', say) + `<input type="search" id="q" aria-label="リストとタスクを探す" placeholder="リストとタスクを探す" autocomplete="off"><div id="res"></div><div id="ls"><ul class="card">${M.lists.map((l) => link(E(l.n), cnt(live().filter((y) => y.where === l.i)), 'list', l.i)).join('')}</ul><button class="btn" style="margin-top:14px" data-a="sheet" data-v="newlist">新しいリスト</button></div>`;
+      return top('リスト', '', '') + tell() + `<input type="search" id="q" aria-label="リストとタスクを探す" placeholder="リストとタスクを探す" autocomplete="off"><div id="res"></div><div id="ls"><ul class="card">${M.lists.map((l) => link(E(l.n), cnt(live().filter((y) => y.where === l.i)), 'list', l.i)).join('')}</ul><button class="btn" style="margin-top:14px" data-a="sheet" data-v="newlist">新しいリスト</button></div>`;
     },
     精算() {
-      const a = live().filter((x) => x.where === 'pay'), who = M.by === 'who', of = (d) => a.filter((x) => (x.dir || '') === d), s = (l) => l.filter((x) => !x.done).reduce((t, x) => t + (x.amt || 0), 0);
-      const one = (x, t, small) => `<li class="row${x.done ? ' on' : ''}" data-id="${E(x.id)}">${chk(x, `${E(x.who || x.t)}の精算を済みにする`)}<button class="b" data-a="sheet" data-v="${x.who ? 'pay' : 'task'}" data-i="${E(x.id)}"><span><span class="t">${E(t)}</span>${small ? `<small>${small}</small>` : ''}</span>${x.who ? `<span class="amt">${yen(x.amt)}</span>` : ''}</button></li>`;
-      const at = (x) => (x.reg ? `${+x.reg.slice(5, 7)}/${+x.reg.slice(8)}` : ''), dot = (...l) => l.filter(Boolean).join('・');
-      const sect = (t, sum, rows) => (rows ? `<section><h2>${t}<span class="sum">${sum}</span></h2><ul class="card">${rows}</ul></section>` : '');
-      const box = (d) => sect(DIR[d], yen(s(of(d))), of(d).map((x) => one(x, x.who, dot(E(x.what), at(x)))).join(''));
-      /* 人ごと：もらう分からはらう分を引いた、その人との残り。大きい順 */
-      const net = (n) => s(of('請求').filter((x) => x.who === n)) - s(of('支払い').filter((x) => x.who === n));
-      const people = () => [...new Set(a.filter((x) => x.who).map((x) => x.who))].map((n) => [n, net(n)]).sort((p, q) => Math.abs(q[1]) - Math.abs(p[1])).map(([n, v]) => {
-        const l = a.filter((x) => x.who === n), un = l.some((x) => !x.done && x.amt == null);
-        return sect(E(n), v ? `${v > 0 ? 'もらう' : 'はらう'} ${yen(Math.abs(v))}` : un ? '未定' : '0円', l.map((x) => one(x, x.what || DIR[x.dir], dot(x.what && DIR[x.dir], at(x)))).join(''));
-      }).join('');
-      return top('精算', '', cnt(a) ? `あと${cnt(a)}件だモ〜〜` : '全部すんだモ〜〜') + (a.length ? `<div class="sw" style="--at:${who ? 1 : 0}"><b></b>${[['dir', 'もらう・はらう'], ['who', '人ごと']].map(([v, t]) => `<button data-a="by" data-v="${v}" aria-pressed="${M.by === v}">${t}</button>`).join('')}</div>` : '') + (who ? people() : box('請求') + box('支払い')) + sec('そのほか', '', of('').map((x) => one(x, x.t, at(x))).join('')) + `<button class="btn go" style="margin-top:24px" data-a="sheet" data-v="pay">記録する</button>`;
+      const a = live().filter((x) => x.where === 'pay'), f = DIR[M.by] ? M.by : '', rest = a.filter((x) => !x.who && !f), at = (x) => (x.reg ? `${+x.reg.slice(5, 7)}/${+x.reg.slice(8)}` : '');
+      const li = (x, t, amt) => `<li class="row${x.done ? ' on' : ''}" data-id="${E(x.id)}">${chk(x, `${E(x.who || x.t)}の精算を済みにする`)}<button class="b" data-a="sheet" data-v="${x.who ? 'pay' : 'task'}" data-i="${E(x.id)}"><span><span class="t">${E(t)}</span>${at(x) ? `<small>${at(x)}</small>` : ''}</span>${amt}</button></li>`;
+      const amt = (x) => `<span class="amt ${x.dir === '請求' ? 'in' : 'out'}">${x.amt == null ? (x.what ? DIR[x.dir] + '・' : '') + '未定' : (x.dir === '請求' ? '+' : '−') + yen(x.amt)}</span>`;
+      const tile = (d) => { const t = sum(a, d); return `<button class="tile ${d === '請求' ? 'in' : 'out'}" data-a="by" data-v="${d}" aria-pressed="${f === d}"><small>${DIR[d]}</small><b>${yen(t.sum)}</b>${t.un ? `<small>＋未定${t.un}件</small>` : ''}</button>`; };
+      const cards = people(a, f).map(({ n, l, say, both }) => `<section><h2><span class="who">${E(n)}</span><span class="sum">${say}</span><button class="x" data-a="copy" data-v="${E(n)}" aria-label="${E(n)}の一覧をコピー">${ic('copy')}</button></h2>${both ? `<p class="both">${both}</p>` : ''}<ul class="card">${l.map((x) => li(x, x.what || DIR[x.dir], amt(x))).join('')}</ul></section>`).join('');
+      return top('精算', '', cnt(a) ? `あと${cnt(a)}件だモ〜〜` : '全部すんだモ〜〜') + (a.some((x) => x.who) ? `<div class="g2 tiles">${tile('請求')}${tile('支払い')}</div>` : '') + cards + sec('そのほか', '', rest.map((x) => li(x, x.t, '')).join('')) +
+        `<div class="${cards ? 'g2' : ''}" style="margin-top:24px">${cards ? '<button class="btn" data-a="copy" data-v="">全部コピー</button>' : ''}<button class="btn go" data-a="sheet" data-v="pay">記録する</button></div>`;
     }
   };
 
@@ -146,18 +161,19 @@ window.View = (() => {
   const err = '<p class="err" id="er" role="alert"></p>';
   /** どこに入れるか。追加と精算の両方に同じ並びで出し、行き来できるようにする */
   const kinds = (w) => {
-    const o = !['inbox', 'my', 'pay'].includes(w), m = memo() || (M.lists[0] || {}).i;
-    return `<div class="kind">${[['inbox', 'Inbox', 'tidy'], ['my', 'タスク', 'today'], ...(m ? [[o ? w : m, 'リスト', 'list']] : [])].map(([v, t, i]) => `<button class="btn" ${w === 'pay' ? `data-a="sheet" data-v="add" data-w="${E(v)}"` : `data-a="where" data-v="${E(v)}"`} aria-pressed="${w === v}">${ic(i)}${t}</button>`).join('')}<button class="btn" data-a="sheet" data-v="pay" aria-pressed="${w === 'pay'}">${ic('yen')}精算</button></div>`;
+    const o = !['inbox', 'my', 'pay'].includes(w), m = memo() || (M.lists[0] || {}).i, l = [['inbox', 'Inbox'], ['my', 'タスク'], ...(m ? [[o ? w : m, 'リスト']] : []), ['pay', '精算']];
+    return `<div class="sw to" style="--n:${l.length};--at:${Math.max(l.findIndex(([v]) => v === w), 0)}"><b></b>${l.map(([v, t]) => `<button ${w === 'pay' || v === 'pay' ? `data-a="sheet" data-v="${v === 'pay' ? 'pay' : 'add'}" data-w="${E(v)}"` : `data-a="where" data-v="${E(v)}"`} aria-pressed="${w === v}">${t}</button>`).join('')}</div>`;
   };
-  /** 追加の下半分。ここだけ描き直せば、書いている欄とキーボードはそのまま動かない */
+  /** 日の札。中に本物の日付の欄（見えない）が入っていて、押すと iPhone の日付えらびが直接開く */
+  const dchip = (id, t, v, on) => `<label class="dt" data-on="${on}"><span>${t}</span><input type="date" id="${id}" min="${M.T}" value="${E(v)}" aria-label="${id === 'ddl' ? '期限' : 'やる日'}"></label>`;
   const addOpts = () => {
-    const w = M.sh.w, o = !['inbox', 'my'].includes(w), dl = M.sh.dl;
-    const chip = (a, v, t, on) => `<button data-a="${a}" data-v="${E(v)}" aria-pressed="${on}">${t}</button>`;
-    return `${kinds(w)}
-${o ? `<div class="chips">${M.lists.map((l) => chip('where', l.i, E(l.n), w === l.i)).join('')}</div>`
-    : `<div class="chips">${w === 'my' ? [[M.T, '今日'], [day(1), '明日'], ['', '日付なし']].map(([v, t]) => chip('aplan', v, t, M.sh.plan === v)).join('') : ''}${chip('dl', '', '期限', dl != null)}</div>`}
-${!o && dl != null ? `<div class="fld due"><label>期限<input id="ddl" type="date" min="${M.T}" value="${E(dl)}"></label></div>` : ''}`;
+    const w = M.sh.w;
+    return kinds(w) + (['inbox', 'my'].includes(w) ? `<div class="chips"><button data-a="aplan" data-v="${M.T}">今日</button><button data-a="aplan" data-v="${day(1)}">明日</button>${dchip('pld', '日付', '', false)}${dchip('ddl', '期限', '', false)}</div>` : `<div class="chips">${M.lists.map((l) => `<button data-a="where" data-v="${E(l.i)}" aria-pressed="${w === l.i}">${E(l.n)}</button>`).join('')}</div>`);
   };
+  /** この画面で入れたもの。押すと、書く欄に戻して直せる */
+  const gotRows = () => M.sh.got.map((i) => find(i)).filter(Boolean).map((x) => `<li><button data-a="regot" data-v="${E(x.id)}" aria-label="${E(x.t)}を直す"><i>${ic('ok')}</i><span>${E(x.t)}</span><small>${[x.plan && dn(x.plan), x.due && '期限 ' + dn(x.due), !x.plan && !x.due && name(x.where)].filter(Boolean).join('・')}</small></button></li>`).join('');
+  /** 押すと何が記録されるかを、そのままボタンの文にする */
+  const paySay = (f) => { const w = f.who.trim(), n = Number(String(f.put).normalize('NFKC').replace(/[^\d]/g, '')), x = /[×xX*]/.test(f.put); return !w ? '記録する' : `${w}${f.dir === '請求' ? 'から' : 'に'}${n ? (x ? f.put : yen(n)) : ''}${DIR[f.dir]}${n ? '' : '（金額は未定）'}`; };
   const S = {
     task(x) {
       const id = E(x.id), l = x.where !== 'my', d = M.drafts['task' + x.id], f = d || { t: x.t, due: x.due || '' }, u = sub(x);
@@ -178,13 +194,13 @@ ${why ? `<p class="meta" style="margin-top:18px">${why}</p>` : `<div class="fld"
       return ['どのリスト？', `<p style="margin-bottom:14px">${n > 1 ? n + '件まとめて' : E(x.t)}</p>${h ? `<button class="btn go" style="margin-bottom:10px" data-a="to" data-i="${E(i)}" data-v="${E(h.i)}">${E(h.n)}</button>` : ''}<div class="g2">${M.lists.map((l) => `<button class="btn" data-a="to" data-i="${E(i)}" data-v="${E(l.i)}">${E(l.n)}</button>`).join('')}</div><button class="btn" style="margin-top:10px" data-a="sheet" data-v="newlist" data-i="${E(i)}">新しいリスト</button>`];
     },
     newlist: (x, i) => ['新しいリスト', `<label class="lab" for="nl">リストの名前</label><input id="nl" maxlength="30" autocomplete="off">${err}<button class="btn go" style="margin-top:14px" data-a="mklist" data-i="${E(i || '')}">作る</button>`],
-    add: () => ['追加', `<textarea id="ad" aria-label="追加すること。1行に1つずつ" placeholder="牛乳を買う&#10;1行に1つずつ">${E(M.sh.text)}</textarea><div id="wt" aria-live="polite"></div>${err}<div id="ak">${addOpts()}</div><div class="foot"><button class="btn go" data-a="add">追加する</button></div>`],
+    add: () => ['追加', `<ul id="got">${gotRows()}</ul><div class="ask1"><input id="ad" autocomplete="off" enterkeyhint="send" maxlength="500" aria-label="追加すること" placeholder="牛乳を買う" value="${E(M.sh.text)}"><button class="send" data-a="add" aria-label="追加する">${ic('up')}</button></div>${err}<div id="ak">${addOpts()}</div>`],
     pay(x) {
-      const f = M.sh.f;
-      return ['精算', `<div class="sw" style="--at:${f.dir === '請求' ? 0 : 1}"><b></b>${Object.entries(DIR).map(([v, t]) => `<button data-a="dir" data-v="${v}" aria-pressed="${f.dir === v}">${t}</button>`).join('')}</div>
-<label class="big-yen"><input id="amt" inputmode="numeric" autocomplete="off" aria-label="いくら" value="${E(f.put)}" placeholder="未定"><span>円</span></label>
-<div class="fld"><label>だれ<input id="who" autocomplete="off" maxlength="60" value="${E(f.who)}" placeholder="はなこ"></label><label>なに<input id="what" autocomplete="off" maxlength="200" value="${E(f.what)}" placeholder="昼ごはん"></label></div>${err}${x ? '' : kinds('pay')}
-<button class="btn go" style="margin-top:18px" data-a="pay" data-i="${E(x?.id || '')}">${x ? '保存' : '記録する'}</button>${x ? `<button class="btn del" style="margin-top:12px" data-a="del" data-i="${E(x.id)}">削除</button>` : ''}`];
+      const f = M.sh.f, w = f.who.trim();
+      return [x ? '精算を直す' : '精算', `<div class="duo"><label>だれ<input id="who" autocomplete="off" maxlength="60" value="${E(f.who)}" placeholder="はなこ"></label><label>なに<input id="what" autocomplete="off" maxlength="200" value="${E(f.what)}" placeholder="昼ごはん"></label></div>
+<div class="sw dir" style="--at:${f.dir === '請求' ? 0 : 1}"><b></b>${Object.entries(DIR).map(([v, t]) => `<button data-a="dir" data-v="${v}" aria-pressed="${f.dir === v}">${E(w)}${w ? (v === '請求' ? 'から' : 'に') : ''}${t}</button>`).join('')}</div>
+<div class="yen"><label><input id="amt" inputmode="numeric" autocomplete="off" aria-label="いくら" value="${E(f.put)}" placeholder="いくら"><span>円</span></label><button class="un" data-a="un" aria-pressed="${!f.put}">未定</button></div>${err}
+<button class="btn go" id="pb" data-a="pay" data-i="${E(x?.id || '')}">${x ? '保存' : E(paySay(f))}</button>${x ? `<button class="btn del" style="margin-top:12px" data-a="del" data-i="${E(x.id)}">削除</button>` : `<div id="ak">${kinds('pay')}</div>`}`];
     },
     place(x) {
       const id = E(x.id), when = `<span class="n">${md(x.d)} ${x.s}〜${x.e}</span>`, trip = x.go || x.from || x.back;
@@ -205,7 +221,7 @@ ${trip ? `<span class="lab">行き帰り</span><ul class="card">${[['行き', 'f
       const { on, n } = streak(), w = (new Date(num(M.T)).getUTCDay() + 6) % 7;
       return ['', `<div class="fest">${vx(on ? 'joy' : 'wow')}<p class="huge">${n}<small>日れんぞく</small></p><div class="week">${[...'月火水木金土日'].map((t, k) => { const d = day(k - w), y = M.days.includes(d); return `<span class="${y ? 'on' : ''}${d === M.T ? ' now' : ''}">${t}<i>${y ? ic('ok') : ''}</i></span>`; }).join('')}</div><p>${on ? 'また明日も会いたいモ〜〜' : n ? `今日1つ終わらせると、${n + 1}日だモ〜〜` : '1つ終わらせて、始めるモ〜〜'}</p></div>`];
     },
-    help: () => ['使い方', `<div class="card" style="padding:4px 18px 14px">${[['今日', '丸を押すと完了。名前を押すと、日付や期限を変えられます。'], ['整理', 'たまったものを1件ずつ片づけます。カードを右に払うと「今日」、左に払うと「スキップ」。一覧で選んで、まとめて動かすこともできます。'], ['リスト', '行きたい所やほしい物を、とっておく場所です。'], ['精算', 'もらうお金と、はらうお金を記録します。金額は、決まっていなければ空のままで大丈夫です。'], ['＋', 'どの画面からでも追加できます。「今日 牛乳を買う」のように書くと、今日のタスクに入ります。「明日 」も使えます。'], ['↩', '押しまちがえたら右上のこのボタン。タブを移っても、開き直しても、その日のうちは戻せます。'], ['話して追加', 'トークのマイクで話すと、用件ごとに分けて Inbox に入れます。']].map(([a, b]) => `<p style="margin-top:12px"><b>${a}</b><br><span class="n">${b}</span></p>`).join('')}</div>`]
+    help: () => ['まきばの使い方', `<div class="card" style="padding:4px 18px 14px">${[['今日', '丸を押すと完了。名前を押すと、日付や期限を変えられます。'], ['整理', 'たまったものを1件ずつ片づけます。カードを右へ大きく払うと「今日」、左なら「スキップ」。途中で離せば戻ります。一覧で選んで、まとめて動かすこともできます。'], ['リスト', '行きたい所やほしい物を、とっておく場所です。'], ['精算', 'もらうお金と、はらうお金を、人ごとにまとめます。上の金額を押すと、その分だけ出ます。一覧はコピーして送れます。'], ['＋', '1件ずつ、続けて入れられます。入れたものを押すと直せます。「今日 牛乳を買う」と書くと、今日のタスクになります。「明日 」も使えます。'], ['↩', '押しまちがえたら右上のこのボタン。タブを移っても、開き直しても、その日のうちは戻せます。戻したあと「編集する」を押すと、直して入れ直せます。'], ['話して追加', 'トークのマイクで話すと、用件ごとに分けて Inbox に入れます。']].map(([a, b]) => `<p style="margin-top:12px"><b>${a}</b><br><span class="n">${b}</span></p>`).join('')}</div>`]
   };
-  return { M, V, S, G, E, ic, cnt, rest, TIDY, addOpts, sub, row, score, DIR, vx, streak, fin, live, late, find, name, day, dayOf, hm, md, dn, diff, yen };
+  return { M, V, S, G, E, ic, cnt, rest, TIDY, addOpts, gotRows, paySay, payText, kept, sub, row, score, DIR, vx, streak, fin, live, late, find, name, day, dayOf, hm, md, dn, diff, yen };
 })();

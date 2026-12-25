@@ -6,7 +6,7 @@
 <meta name="robots" content="noindex,nofollow">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>VINIX</title>
+<title>まきば</title>
 <style>
 :root{color-scheme:light dark;
 --bg:light-dark(#f2f2f6,#000);--card:light-dark(#fff,#1c1c1e);--ink:light-dark(#111114,#f5f5f7);
@@ -24,7 +24,7 @@ button{border:0;background:none;padding:0;cursor:pointer;text-align:start;touch-
 h1,h2,h3,p,ul{margin:0;padding:0}ul{list-style:none}
 #phone{position:relative;height:100%;max-width:430px;margin:auto;background:var(--bg);overflow:hidden;display:flex;flex-direction:column}
 @media(min-width:520px){body{display:grid;place-items:center}#phone{width:402px;height:min(100%,800px);border-radius:28px;box-shadow:0 18px 50px rgba(0,0,0,.2)}}
-#view{flex:1;overflow-y:auto;overscroll-behavior:contain;padding:0 16px 120px;-webkit-overflow-scrolling:touch}
+#view{flex:1;isolation:isolate;overflow:hidden auto;overscroll-behavior:contain;padding:0 16px 120px;-webkit-overflow-scrolling:touch}
 svg.i{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;flex:none}
 .top{display:flex;align-items:flex-end;gap:12px;position:relative}
 .top>div:first-child{flex:1;padding:18px 0 16px 4px}
@@ -95,7 +95,7 @@ nav em{position:absolute;top:3px;left:calc(50% + 7px);background:var(--red);colo
 #add svg{width:28px;height:28px;stroke-width:2.4}
 /* お知らせ */
 #toast{position:absolute;inset:auto 14px calc(88px + env(safe-area-inset-bottom,0px));background:light-dark(#1d1d20,#3a3a3e);color:#fff;border-radius:18px;padding:6px 6px 6px 16px;display:flex;align-items:center;gap:10px;font-size:16px;line-height:1.35;z-index:6;min-height:56px}
-#view>.g2 .btn,#view>.btn:not(.go){background:var(--card)}
+#view>.g2 .btn:not(.go),#view>.btn:not(.go){background:var(--card)}
 #toast.up{inset:60px 14px auto}
 #toast[hidden]{display:none}
 #toast span{flex:1}#toast button{color:#7be3a9;font-weight:600;padding:0 12px;min-height:44px;flex:none}
@@ -180,18 +180,43 @@ h2{margin-top:26px}.gap{margin-top:14px}.sw+section h2{margin-top:20px}.sw+.card
 #fest .stat{animation:popin .5s .55s backwards cubic-bezier(.3,1.7,.5,1)}#fest .stat.s2{animation-delay:.7s}@keyframes popin{from{transform:scale(.5);opacity:0}}
 .huge{font-size:60px;font-weight:800;line-height:1.1;color:light-dark(#c65200,#ff9d4d);font-variant-numeric:tabular-nums}.huge small{font-size:20px;margin-left:6px}
 .week{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;background:var(--scard);border-radius:20px;padding:14px 8px;margin:18px 0 16px;font-size:14px;color:var(--sub)}.week i{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:var(--fill);margin:6px auto 0}.week .on i{background:#ff8a1f;color:#fff}.week .now{color:var(--ink);font-weight:700}.week svg{width:18px;height:18px;stroke-width:3.400}
-/* 「または」、書いた言葉の札、期限の欄、飛んでいく札 */
+/* 「または」 */
 .or{display:flex;align-items:center;gap:12px;color:var(--sub);font-size:15px;margin:16px 0 0}.or::before,.or::after{content:"";flex:1;height:1px;background:var(--line)}.one .or+.lab{margin-top:6px}
-#wt{display:flex;flex-wrap:wrap;gap:8px}#wt button{display:flex;align-items:center;gap:5px;min-height:44px;margin-top:10px;padding:0 12px;border-radius:22px;background:var(--go);color:var(--ongo);font-weight:600}#wt svg{width:18px;height:18px;stroke-width:3}#wt svg:last-child{width:15px;height:15px;opacity:.8}#wt .dn{transform:scale(.92)}
-.fld.due{margin-top:14px;overflow:hidden}
 #fest .fest>p{margin-top:24px;font-size:18px;font-weight:600}#fest>.btn+.btn{margin-top:10px;background:var(--card)}
-#phone.kb #ad{min-height:0;height:76px}#phone.kb .big-yen~.kind{display:none}#amt::placeholder{font-size:34px}#phone.kb #ak .kind svg{display:none}
-/* ほんのり牛柄。見出しの後ろとお祝いの画面だけ */
-#view{background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 393 120'%3E%3Cpath fill='%23111114' fill-opacity='.05' d='M252 0c-7 20 8 37 34 36 20-1 25 14 47 12 27-2 31-23 60-19V0z M0 60c15-9 32 1 28 18-3 14-17 16-28 11z M146 0c1 12 14 20 31 16 13-3 21-8 19-16z M206 78c10-9 30-5 30 8 0 12-21 19-32 10-6-5-5-13 2-18z'/%3E%3C/svg%3E") top/100% auto no-repeat local}#fest{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 393 749'%3E%3Cpath fill='%23111114' fill-opacity='.06' d='M252 0c-7 20 8 37 34 36 20-1 25 14 47 12 27-2 31-23 60-19V0z M0 60c15-9 32 1 28 18-3 14-17 16-28 11z M146 0c1 12 14 20 31 16 13-3 21-8 19-16z M206 78c10-9 30-5 30 8 0 12-21 19-32 10-6-5-5-13 2-18z M330 560c18-12 44-6 63 8v96c-22 10-50 4-58-20-5-16-24-22-26-44-1-17 7-31 21-40z M0 640c26-10 58 0 60 26 2 24-20 30-24 52-2 14-16 22-36 22z M70 250c12-10 34-4 32 12-2 14-24 18-34 8-6-6-5-14 2-20z'/%3E%3C/svg%3E");background-size:cover}
-@media(prefers-color-scheme:dark){#view{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 393 120'%3E%3Cpath fill='%23fff' fill-opacity='.08' d='M252 0c-7 20 8 37 34 36 20-1 25 14 47 12 27-2 31-23 60-19V0z M0 60c15-9 32 1 28 18-3 14-17 16-28 11z M146 0c1 12 14 20 31 16 13-3 21-8 19-16z M206 78c10-9 30-5 30 8 0 12-21 19-32 10-6-5-5-13 2-18z'/%3E%3C/svg%3E")}#fest{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 393 749'%3E%3Cpath fill='%23fff' fill-opacity='.08' d='M252 0c-7 20 8 37 34 36 20-1 25 14 47 12 27-2 31-23 60-19V0z M0 60c15-9 32 1 28 18-3 14-17 16-28 11z M146 0c1 12 14 20 31 16 13-3 21-8 19-16z M206 78c10-9 30-5 30 8 0 12-21 19-32 10-6-5-5-13 2-18z M330 560c18-12 44-6 63 8v96c-22 10-50 4-58-20-5-16-24-22-26-44-1-17 7-31 21-40z M0 640c26-10 58 0 60 26 2 24-20 30-24 52-2 14-16 22-36 22z M70 250c12-10 34-4 32 12-2 14-24 18-34 8-6-6-5-14 2-20z'/%3E%3C/svg%3E")}}
+/* 牛柄。画面全体にまばらに散らす。背景は動かさず、札がその上をすべる */
+#phone{--cow:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 393 749' preserveAspectRatio='xMidYMid slice'%3E%3Cg fill='%23111114' fill-opacity='.05'%3E%3Cpath transform='translate(0 0)' d='M252 0c-7 20 8 37 34 36 20-1 25 14 47 12 27-2 31-23 60-19V0z'/%3E%3Cpath transform='translate(0 92)' d='M0 0c22-9 44 3 42 24-2 19-22 20-28 36-3 9-8 12-14 12z'/%3E%3Cpath transform='translate(286 190)' d='M0 10c14-14 44-10 48 8 3 15-14 18-22 28-10 11-28 4-30-10-1-10-2-20 4-26z'/%3E%3Cpath transform='translate(92 268)' d='M0 8c10-12 34-8 35 8 1 13-20 20-31 11-7-5-9-13-4-19z'/%3E%3Cpath transform='translate(347 372)' d='M46 0v84c-20 4-40-4-42-24-2-15 10-20 14-33 3-13 14-22 28-27z'/%3E%3Cpath transform='translate(0 418)' d='M0 6c24-12 58 0 58 24 0 22-20 26-26 44-4 12-18 16-32 14z'/%3E%3Cpath transform='translate(196 508)' d='M0 12c12-16 46-14 52 6 5 17-10 30-30 28-18-1-32-18-22-34z'/%3E%3Cpath transform='translate(60 680)' d='M0 40c8-28 44-46 72-36 26 9 34 34 62 36v60H0z'/%3E%3C/g%3E%3C/svg%3E")}#view,#fest{background:var(--cow) center/cover no-repeat}#fest{background-color:var(--bg)}
+@media(prefers-color-scheme:dark){#phone{--cow:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 393 749' preserveAspectRatio='xMidYMid slice'%3E%3Cg fill='%23fff' fill-opacity='.08'%3E%3Cpath transform='translate(0 0)' d='M252 0c-7 20 8 37 34 36 20-1 25 14 47 12 27-2 31-23 60-19V0z'/%3E%3Cpath transform='translate(0 92)' d='M0 0c22-9 44 3 42 24-2 19-22 20-28 36-3 9-8 12-14 12z'/%3E%3Cpath transform='translate(286 190)' d='M0 10c14-14 44-10 48 8 3 15-14 18-22 28-10 11-28 4-30-10-1-10-2-20 4-26z'/%3E%3Cpath transform='translate(92 268)' d='M0 8c10-12 34-8 35 8 1 13-20 20-31 11-7-5-9-13-4-19z'/%3E%3Cpath transform='translate(347 372)' d='M46 0v84c-20 4-40-4-42-24-2-15 10-20 14-33 3-13 14-22 28-27z'/%3E%3Cpath transform='translate(0 418)' d='M0 6c24-12 58 0 58 24 0 22-20 26-26 44-4 12-18 16-32 14z'/%3E%3Cpath transform='translate(196 508)' d='M0 12c12-16 46-14 52 6 5 17-10 30-30 28-18-1-32-18-22-34z'/%3E%3Cpath transform='translate(60 680)' d='M0 40c8-28 44-46 72-36 26 9 34 34 62 36v60H0z'/%3E%3C/g%3E%3C/svg%3E")}}
 .okay{position:absolute;left:50%;top:44%;z-index:9;pointer-events:none;transform:translate(-50%,-50%);width:104px;height:104px;border-radius:50%;background:var(--go);display:grid;place-items:center;box-shadow:0 12px 34px rgba(0,0,0,.22)}.okay svg{width:62px;height:62px;fill:none;stroke:var(--ongo);stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
-.one:not(.ghost){position:relative}.one{touch-action:pan-y;user-select:none;-webkit-user-select:none}.stamp{position:absolute;top:14px;padding:6px 16px;border-radius:14px;font-size:20px;font-weight:800;background:var(--fill);color:var(--ink);pointer-events:none;transition:transform .2s cubic-bezier(.3,1.7,.5,1)}.stamp.r{left:16px;background:var(--go);color:var(--ongo)}.stamp.l{right:16px}.one:has(.stamp) .big{opacity:.12}.stamp.hit{transform:scale(1.18)}
-#phone.kb{position:fixed;left:0;right:0;border-radius:0}#phone.kb #tabs{display:none}#phone.kb #sheet{max-height:100%;border-radius:20px 20px 0 0}#phone.kb #sheet header{padding:12px 0 2px}#phone.kb .big-yen{margin:4px 0 6px}#phone.kb #sheet .big-yen input{font-size:36px;padding:2px 0}#phone.kb .big-yen~.btn{margin-top:8px}
+/* 整理の札。後ろに次の札が控え、引くほど前へ出てくる（--p は 0〜1） */
+.deck{position:relative;z-index:0;--p:0;padding-bottom:12px}.one:not(.ghost){position:relative;z-index:1;box-shadow:0 2px 14px rgba(0,0,0,.08)}.one{touch-action:pan-y;user-select:none;-webkit-user-select:none}
+.deck:has(.wash){z-index:4}.deck .one:not(.ghost){overflow:visible}.one:has(.stamp) .big{opacity:calc(1 - .85*var(--p))}.next{position:absolute;inset:0 0 12px;padding:16px 18px;transform:translateY(calc(12px*(1 - var(--p)))) scale(calc(.94 + .06*var(--p)));transform-origin:50% 100%}.next .big{font-size:22px;line-height:1.35;font-weight:700;opacity:var(--p)}
+.wash{position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:2}.wash.r{background:light-dark(#12a150,#1fbf66)}.wash.l{background:light-dark(#6d6d78,#8e8e99)}
+.stamp{position:absolute;top:16px;z-index:3;padding:4px 14px;border-radius:12px;font-size:26px;line-height:1.3;font-weight:800;border:4px solid;background:var(--card);pointer-events:none;transition:transform .22s cubic-bezier(.3,1.9,.5,1),background-color .1s,color .1s}
+.stamp.r{left:18px;color:var(--go);border-color:var(--go);transform:rotate(-12deg)}.stamp.l{right:18px;color:var(--sub);border-color:var(--sub);transform:rotate(12deg)}
+.stamp.r.hit{background:var(--go);color:var(--ongo);transform:rotate(-12deg) scale(1.22)}.stamp.l.hit{background:var(--sub);color:var(--card);transform:rotate(12deg) scale(1.22)}
+/* 追加：書く欄、行き先、日の札。キーボードの上に収まる高さにする */
+.ask1{display:flex;align-items:center;gap:8px;background:var(--scard);border-radius:25px;padding:3px 3px 3px 4px}#sheet .ask1 input{background:none;min-height:44px;padding:8px 4px 8px 14px;outline:0}.ask1.fix{box-shadow:0 0 0 2px var(--go)}
+.send{width:44px;height:44px;border-radius:50%;background:var(--go);color:var(--ongo);display:grid;place-items:center;flex:none;transition:transform .28s cubic-bezier(.3,1.7,.5,1)}.send.dn{transform:scale(.86);transition-duration:.06s}.send svg{stroke-width:2.6}
+#ak{margin-top:10px}#ak .sw{grid-template-columns:repeat(var(--n),1fr);margin:0}#ak .sw>b{width:calc((100% - 8px)/var(--n))}#ak .sw button{min-height:36px;font-size:15px}
+#sheet .chips{flex-wrap:nowrap;overflow-x:auto;margin:10px -18px 0;padding:0 18px;scrollbar-width:none}.chips::-webkit-scrollbar{display:none}#sheet .chips>*{flex:none;min-height:42px;white-space:nowrap}
+.dt{position:relative;display:flex;align-items:center;border-radius:22px;padding:0 16px;background:var(--scard)}.dt[data-on=true]{background:var(--ink);color:var(--bg);font-weight:600}.dt:focus-within{outline:3px solid var(--go);outline-offset:2px}
+#sheet .dt input{position:absolute;inset:0;width:100%;height:100%;min-height:0;padding:0;opacity:.01;font-size:16px;cursor:pointer}.dt input::-webkit-calendar-picker-indicator{position:absolute;inset:0;width:100%;height:100%;margin:0;padding:0;cursor:pointer}
+#got{max-height:34vh;overflow-y:auto;position:relative}#got:not(:empty){margin-bottom:8px}#got button{display:flex;align-items:center;gap:10px;width:100%;min-height:40px;padding:4px 10px;border-radius:12px}#got button[aria-pressed=true]{background:var(--tint)}#got span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#got small{color:var(--sub);font-size:14px;flex:none}
+#got i{width:24px;height:24px;border-radius:50%;background:var(--go);color:var(--ongo);display:grid;place-items:center;flex:none}#got i svg{width:15px;height:15px;stroke-width:3.2}
+#sheet.low{animation:low .3s cubic-bezier(.2,.9,.3,1)}@keyframes low{from{transform:translateY(36px);opacity:0}}
+/* 精算 */
+.duo{display:grid;grid-template-columns:1fr 1fr;gap:10px}.duo label{font-size:14px;color:var(--sub)}#sheet .duo input{margin-top:4px;color:var(--ink);min-height:46px;padding:10px 14px}
+.sw.dir{margin:12px 0}.sw.dir button{min-height:46px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 6px}.sw.dir button[aria-pressed=true][data-v=請求]{color:var(--go)}.sw.dir button[aria-pressed=true][data-v=支払い]{color:var(--out)}
+:root{--out:light-dark(#b34700,#ffb066)}.yen{display:flex;gap:10px;margin-bottom:12px}.yen label{flex:1;display:flex;align-items:center;background:var(--scard);border-radius:14px;padding-right:14px;font-weight:700}#sheet .yen input{background:none;font-size:24px;font-weight:700;min-height:52px;padding:6px 4px 6px 14px;font-variant-numeric:tabular-nums}#sheet .yen input::placeholder{font-size:17px;font-weight:400}.yen label:has(:placeholder-shown) span{display:none}
+.un{flex:none;min-width:84px;border-radius:14px;background:var(--scard);text-align:center;font-weight:600;transition:transform .28s cubic-bezier(.3,1.7,.5,1)}.un[aria-pressed=true]{background:var(--ink);color:var(--bg)}.un.dn{transform:scale(.94)}
+.tiles{margin-bottom:6px}.tile{background:var(--card);border-radius:20px;padding:14px 16px;min-height:78px;align-self:stretch;transition:transform .28s cubic-bezier(.3,1.7,.5,1),box-shadow .2s}.tile.dn{transform:scale(.96)}.tile small{display:block;font-size:15px;color:var(--sub)}.tile b{display:block;font-size:24px;line-height:1.3;font-variant-numeric:tabular-nums}.tile.in b,.amt.in{color:var(--go)}.tile.out b,.amt.out{color:var(--out)}.tile[aria-pressed=true]{box-shadow:0 0 0 3px currentColor}.on .amt{color:var(--sub)}
+h2 .who{font-size:20px;font-weight:700;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}h2:has(.who){align-items:center}h2 .sum{flex:none;font-size:18px}h2 .x{background:none;margin:-8px -8px -8px 0;color:var(--sub)}.both{color:var(--sub);font-size:15px;margin:-6px 4px 8px}
+/* VINIX の一言 */
+.tell{display:flex;align-items:center;gap:6px;margin:-4px 0 16px;touch-action:pan-y}.face{flex:none}.face .vx{width:76px;height:71px;margin:0}.bub{position:relative;flex:1;background:var(--card);border-radius:20px;padding:12px 16px 4px}.bub:not(:has(.plain)){padding-bottom:14px}.bub::before{content:"";position:absolute;left:-7px;top:50%;width:16px;height:16px;margin-top:-8px;background:var(--card);border-radius:3px;transform:rotate(45deg)}
+.bub>button{position:relative;display:block;width:100%}.bub b{display:block;font-size:19px;line-height:1.4;overflow-wrap:anywhere;text-wrap:pretty}.bub span{font-size:16px}.bub>.plain{width:auto;padding:6px 0}
+/* キーボードが出ているとき */
+#phone.kb{position:fixed;left:0;right:0;border-radius:0}#phone.kb #tabs{display:none}#phone.kb #sheet{max-height:100%;border-radius:20px 20px 0 0}#phone.kb #sheet header{padding:10px 0 2px}#phone.kb #sheet.low header{padding:8px 0 0;min-height:36px}#phone.kb #sheet.low header h2{font-size:17px}#phone.kb #sheet.low .x{width:36px;height:36px}
+#phone.kb #sheet.low>div:last-child:not(#ak){height:10px!important}#phone.kb #got{max-height:82px}#phone.kb .duo~#ak{display:none}#phone.kb .sw.dir{margin:8px 0}#phone.kb .yen{margin-bottom:8px}#phone.kb .duo label{font-size:13px;line-height:1.2}#phone.kb .duo input{min-height:42px;padding-block:6px}#phone.kb .sw.dir button{min-height:38px}#phone.kb #sheet .yen input{min-height:44px}#phone.kb #pb{min-height:46px;padding-block:8px}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -204,6 +229,8 @@ h2{margin-top:26px}.gap{margin-top:14px}.sw+section h2{margin-top:20px}.sw+.card
 </main>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
 <symbol id="i-x" viewBox="0 0 24 24"><path d="M5 5l14 14M19 5L5 19"/></symbol>
+<symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V5.500M6 11l6-6 6 6"/></symbol>
+<symbol id="i-copy" viewBox="0 0 24 24"><rect x="8.500" y="8.500" width="11" height="11.500" rx="2.800"/><path d="M15.500 5.500a2 2 0 0 0-2-2h-6.500a2.500 2.500 0 0 0-2.500 2.500v7.500a2 2 0 0 0 2 2"/></symbol>
 <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 4v16M4 12h16"/></symbol>
 <symbol id="i-ok" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7"/></symbol>
 <symbol id="i-r" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></symbol>
@@ -218,11 +245,11 @@ h2{margin-top:26px}.gap{margin-top:14px}.sw+section h2{margin-top:20px}.sw+.card
 <symbol id="i-yen" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.500"/><path d="M8.800 7.500L12 12l3.200-4.500M12 12v5M9.300 12.300h5.400M9.300 14.700h5.400"/></symbol>
 <symbol id="i-out" viewBox="0 0 24 24"><path d="M13.500 4.500H19.500V10.500M19.500 4.500L11 13M10 5.500H6.500a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V14"/></symbol>
 </defs></svg>
-<script src="config.js?v=1798175066"></script>
-<script src="net.js?v=1798175066"></script>
-<script src="view.js?v=1798175066"></script>
-<script src="fx.js?v=1798175066"></script>
-<script src="trial.js?v=1798175066"></script>
-<script src="app.js?v=1798175066"></script>
+<script src="config.js?v=1798177475"></script>
+<script src="net.js?v=1798177475"></script>
+<script src="view.js?v=1798177475"></script>
+<script src="fx.js?v=1798177475"></script>
+<script src="trial.js?v=1798177475"></script>
+<script src="app.js?v=1798177475"></script>
 </body>
 </html>

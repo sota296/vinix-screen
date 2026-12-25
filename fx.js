@@ -31,7 +31,7 @@ window.Fx = (() => {
   const spot = (el) => { const r = el.getBoundingClientRect(), b = layer().getBoundingClientRect(); return [r.left - b.left + r.width / 2, r.top - b.top + r.height / 2]; };
 
   /* 9秒以内に続けて片づけると、散る粒がふえる（言葉や音は出さない。本人の希望） */
-  let run = 0, last = 0;
+  let run = 0, last = 0, dragging = false;
 
   return {
     buzz,
@@ -59,14 +59,16 @@ window.Fx = (() => {
         g.inert = true; g.querySelectorAll('[id]').forEach((x) => x.removeAttribute('id'));
         g.className = 'card one ghost'; g.style.cssText = `left:${r.left - b.left}px;top:${r.top - b.top}px;width:${r.width}px;height:${r.height}px`; layer().append(g);
         const t = { left: 'translate(-115%,10px) rotate(-7deg)', right: 'translate(115%,10px) rotate(7deg)', down: 'translateY(60px) scale(.8)' }[to];
-        g.animate([{ transform: tf || 'none', opacity: 1 }, { transform: t, opacity: to === 'down' ? 0 : 1 }], { duration: 300, easing: 'cubic-bezier(.4,0,.8,.6)', fill: 'forwards' }).finished.then(() => g.remove(), () => g.remove());
+        g.animate([{ transform: tf || 'none', opacity: 1 }, { transform: t, opacity: to === 'down' ? 0 : 1 }], { duration: tf ? 240 : 300, easing: tf ? 'ease-out' : 'cubic-bezier(.4,0,.8,.6)', fill: 'forwards' }).finished.then(() => g.remove(), () => g.remove());
         go(document.querySelector('.one:not(.ghost)'), [{ transform: 'scale(.94)', opacity: .5 }, { transform: 'scale(1)', opacity: 1 }], { duration: 340, easing: SPRING });
       };
     },
-    /** 札がポンと出て、印が書かれる（motion-prompt 061） */
-    chip(el) { go(el, [{ transform: 'scale(.5)', opacity: 0 }, { transform: 'scale(1)', opacity: 1 }], { duration: 360, easing: SPRING }); go(el?.querySelector('svg'), [{ strokeDasharray: 24, strokeDashoffset: 24 }, { strokeDasharray: 24, strokeDashoffset: 0 }], { duration: 260, delay: 120, fill: 'backwards', easing: 'ease-out' }); },
-    /** 欄が下へ開く（052） */
-    open(el) { go(el, [{ height: 0, opacity: 0, marginTop: 0 }, { height: el.offsetHeight + 'px', opacity: 1 }], { duration: 260, easing: OUT }); },
+    /** 書いた文字が上へ動いて1行になり、チェックが書かれる（061・161） */
+    got(li) { buzz(8); go(li, [{ transform: 'translateY(46px)', opacity: .2 }, { transform: 'none', opacity: 1 }], { duration: 240, easing: OUT }); go(li?.querySelector('i'), [{ transform: 'scale(.3)' }, { transform: 'scale(1.2)', offset: .6 }, { transform: 'none' }], { duration: 320, delay: 120, fill: 'backwards' }); go(li?.querySelector('svg'), [{ strokeDasharray: 24, strokeDashoffset: 24 }, { strokeDasharray: 24, strokeDashoffset: 0 }], { duration: 240, delay: 200, fill: 'backwards', easing: 'ease-out' }); },
+    /** VINIX がはねて、吹き出しが入れかわる */
+    tell(box) { go(box?.querySelector('.vx'), [{ transform: 'none' }, { transform: 'scale(1.1,.88)', offset: .2 }, { transform: 'translateY(-12px) scale(.96,1.05)', offset: .55 }, { transform: 'none' }], { duration: 300, easing: 'ease-out' }); go(box?.querySelector('.bub'), [{ transform: 'scale(.9)', opacity: .2 }, { transform: 'none', opacity: 1 }], { duration: 300, easing: SPRING }); },
+    /** 横にさっと払ったら fn */
+    flick(root, sel, fn) { let x = null, y = 0; root.addEventListener('pointerdown', (e) => { x = e.target.closest(sel) ? e.clientX : null; y = e.clientY; }); root.addEventListener('pointerup', (e) => { if (x !== null && Math.abs(e.clientX - x) > 36 && Math.abs(e.clientY - y) < 40) fn(); x = null; }); },
     /** 登録できた：真ん中に丸が浮かび、チェックが書かれて消える（070・160 の考え方） */
     check() {
       const b = layer(), p = document.createElement('div'), end = () => p.remove(); b.querySelectorAll('.okay').forEach((e) => e.remove());
@@ -81,30 +83,42 @@ window.Fx = (() => {
     back(way) { go(document.querySelector('.one:not(.ghost)'), [{ transform: { left: 'translate(-115%,10px) rotate(-7deg)', down: 'translateY(60px) scale(.8)' }[way] || 'translate(115%,10px) rotate(7deg)', opacity: way === 'down' ? 0 : 1 }, { transform: 'none', opacity: 1 }], { duration: 460, easing: 'cubic-bezier(.2,1.15,.4,1)' }); },
     /** 戻した行が、右からすべって入る */
     home(els) { els.filter(Boolean).slice(0, 12).forEach((e, i) => go(e, [{ transform: 'translateX(60%)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 380, delay: i * 40, fill: 'backwards', easing: 'cubic-bezier(.2,1.1,.4,1)' })); },
-    /** 整理の札を左右に払う（254）。acts は [左のボタン, 右のボタン]。払いきったら、そのボタンを押したのと同じ。 */
+    /** 整理の札を左右に払う（254）。acts は [左のボタン, 右のボタン]。
+     *  幅の35%を超えて離したときだけ決まる（速さでは決めない）。28%まで戻すと、また解ける。 */
+    busy: () => dragging,
     swipe(root, acts) {
-      let el = null, id = 0, x0 = 0, y0 = 0, dx = 0, t0 = 0, on = false, eat = false, side = [], tag = null;
-      const put = () => {
-        el.style.transform = `translateX(${dx}px) rotate(${dx / 22}deg)`; const b = side[dx > 0 ? 1 : 0], t = b ? b.textContent : '';
-        if (tag.textContent !== t) tag.textContent = t; tag.className = 'stamp ' + (dx > 0 ? 'r' : 'l'); tag.style.opacity = Math.min(Math.abs(dx) / 80, 1); tag.classList.toggle('hit', Math.abs(dx) > 96);
+      let el = null, id = 0, x0 = 0, y0 = 0, dx = 0, base = 0, arm = 0, eat = false, side = [], wash = null, tag = null;
+      const paint = () => {
+        const w = el.offsetWidth, d = Math.sign(dx), p = Math.min(Math.abs(dx) / (w * .35), 1), b = side[d > 0 ? 1 : 0], was = arm;
+        arm = b && (Math.abs(dx) > w * .35 || (arm === d && Math.abs(dx) > w * .28)) ? d : 0;
+        el.style.transform = `translateX(${dx}px) rotate(${dx / 20}deg)`; el.parentNode.style.setProperty('--p', b ? p : 0);
+        wash.className = tag.className = d > 0 ? 'r' : 'l'; wash.classList.add('wash'); tag.classList.add('stamp'); wash.style.opacity = b ? p * .3 : 0;
+        const t = b ? b.textContent : ''; if (tag.textContent !== t) tag.textContent = t; tag.style.opacity = b ? Math.min(p * 1.1, 1) : 0; tag.classList.toggle('hit', !!arm); if (arm && arm !== was) buzz(14);
       };
-      const drop = () => { const from = el.style.transform; el.style.transform = ''; tag.remove(); go(el, [{ transform: from }, { transform: 'none' }], { duration: 380, easing: SPRING }); };
-      root.addEventListener('pointerdown', (e) => { eat = false; const c = e.target.closest('.one'); if (!c || !e.isPrimary || on) return; el = c; id = e.pointerId; x0 = e.clientX; y0 = e.clientY; dx = 0; t0 = performance.now(); });
-      root.addEventListener('pointermove', (e) => {
-        if (!el || e.pointerId !== id) return; dx = e.clientX - x0;
-        if (!on) {
-          if (Math.abs(e.clientY - y0) > 10 && Math.abs(e.clientY - y0) > Math.abs(dx)) { el = null; return; }
-          if (Math.abs(dx) < 10) return;
-          on = true; root.setPointerCapture(id); held?.classList.remove('dn'); held = null; side = acts(el); tag = document.createElement('div'); el.append(tag);
-        }
-        put();
+      const clean = (c) => { c.style.transform = ''; c.parentNode?.style.removeProperty('--p'); c.querySelectorAll('.wash,.stamp').forEach((x) => x.remove()); };
+      const drop = (c) => { const from = c.style.transform; clean(c); go(c, [{ transform: from }, { transform: 'none' }], { duration: 360, easing: SPRING }); };
+      root.addEventListener('pointerdown', (e) => {
+        eat = false; const c = e.target.closest('.one'); if (!c || !e.isPrimary || dragging) return;
+        el = c; id = e.pointerId; x0 = e.clientX; y0 = e.clientY; dx = base = arm = 0;
       });
+      root.addEventListener('pointermove', (e) => {
+        if (!el || e.pointerId !== id) return; const m = e.clientX - x0;
+        if (!dragging) {
+          if (Math.abs(e.clientY - y0) > 10 && Math.abs(e.clientY - y0) > Math.abs(m)) { el = null; return; }
+          if (Math.abs(m) < 10) return;
+          /* 戻っている途中でつかみ直したら、その動きを止めて、いま見えている所から続ける */
+          base = new DOMMatrix(getComputedStyle(el).transform).e - m; el.getAnimations().forEach((a) => a.cancel());
+          dragging = true; try { root.setPointerCapture(id); } catch { /* 台本からのときはない */ } held?.classList.remove('dn'); held = null; side = acts(el);
+          wash = document.createElement('div'); tag = document.createElement('div'); el.append(wash, tag);
+        }
+        dx = base + m; paint();
+      });
+      /* 払いはじめたら、縦の動きがまじっても、画面の送りに指を取られないようにする */
+      root.addEventListener('touchmove', (e) => { if (dragging && e.cancelable) e.preventDefault(); }, { passive: false });
       const end = (e) => {
-        if (!el || e.pointerId !== id) return; const c = el; if (!on) { el = null; return; }
-        on = false; eat = true; setTimeout(() => { eat = false; }, 60);
-        const b = side[dx > 0 ? 1 : 0], far = Math.abs(dx) > 96 || (Math.abs(dx) > 36 && Math.abs(dx) / (performance.now() - t0) > .6);
-        if (e.type === 'pointerup' && far && b && !b.disabled) { tag.remove(); buzz(10); b.click(); if (c.isConnected && c.style.transform) drop(); } else drop();
-        el = null;
+        if (!el || e.pointerId !== id) return; const c = el, b = side[arm > 0 ? 1 : 0]; el = null; if (!dragging) return;
+        dragging = false; eat = true; setTimeout(() => { eat = false; }, 60);
+        if (e.type === 'pointerup' && arm && b && !b.disabled) { b.click(); if (c.isConnected) drop(c); } else drop(c);
       };
       root.addEventListener('pointerup', end); root.addEventListener('pointercancel', end);
       root.addEventListener('click', (e) => { if (eat && e.isTrusted) { e.stopPropagation(); e.preventDefault(); } }, true);
