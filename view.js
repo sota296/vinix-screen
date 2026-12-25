@@ -5,7 +5,7 @@ window.View = (() => {
   /* 日付は、どこにいても日本の日付で数える */
   const jst = (ms) => new Date(ms + 324e5), iso = (d) => d.toISOString().slice(0, 10);
   const dayOf = (ms) => iso(jst(ms)), hm = (ms) => { const d = jst(ms); return d.getUTCHours() + ':' + pad(d.getUTCMinutes()); };
-  const M = { span: '今日', T: dayOf(Date.now()), items: [], evs: [], lists: [], ask: false, hist: [], tab: '今日', tidy: 'Inbox', list: null, skip: [], sel: null, mode: 'one', all: false, sh: null, drafts: {}, offline: false, loading: true, at: 0, waiting: 0, stop: '' };
+  const M = { span: '今日', T: dayOf(Date.now()), items: [], evs: [], lists: [], ask: false, hist: [], tab: '今日', tidy: 'Inbox', list: null, skip: [], sel: null, mode: 'one', all: false, sh: null, drafts: {}, offline: false, loading: true, at: 0, days: [], peak: 0, quiet: false, waiting: 0, stop: '' };
   const num = (s) => Date.parse(s + 'T00:00:00Z'), diff = (s) => Math.round((num(s) - num(M.T)) / 864e5), day = (n) => iso(new Date(num(M.T) + n * 864e5));
   const md = (s) => { const d = new Date(num(s)); return `${d.getUTCMonth() + 1}/${d.getUTCDate()}(${'日月火水木金土'[d.getUTCDay()]})`; };
   const dn = (s) => ({ 0: '今日', 1: '明日' }[diff(s)] ?? md(s));
@@ -29,23 +29,33 @@ window.View = (() => {
     '期限切れ': () => my().filter((x) => x.due && x.due < M.T && !(x.plan && (x.plan > M.T || (x.plan === M.T && !late(x))))).sort(by((x) => x.due))
   };
   const cnt = (a) => a.filter((x) => !x.done).length, TIDY = ['Inbox', '日付なし', '遅延', '期限切れ'];
-  const sub = (x) => {
+  const sub = (x, bare) => {
     if (x.bad) return '日付が読めません';
     const a = [], l = late(x);
-    if (x.due) a.push(x.due < M.T ? `<span class="red">期限 ${md(x.due)}</span>` : x.due === M.T ? `<span class="tag">${x.time || '今日'}まで</span>` : `期限 ${dn(x.due)}${x.time ? ' ' + x.time : ''}`);
+    if (x.due) a.push(x.due < M.T ? `<span class="red">期限 ${md(x.due)}</span>` : x.due === M.T ? (bare ? '' : `<span class="tag">${x.time || '今日'}まで</span>`) : `期限 ${dn(x.due)}${x.time ? ' ' + x.time : ''}`);
     if (x.plan && x.plan > M.T) a.push(`${dn(x.plan)}にやる`);
     if (l) a.push(x.plan < M.T ? md(x.plan) + 'の予定' : `${l[0]}日目${l[1] ? '以上' : ''}`);
     return a.filter(Boolean).join('、');
   };
   /* 丸は本物のスイッチ（見えない）。iPhone では、指で押すと本体がふるえる。 */
   const chk = (x, say) => `<span class="chk"><i>${ic('ok')}</i><input type="checkbox" switch data-a="done" data-v="${E(x.id)}"${x.done ? ' checked' : ''} aria-label="${say}"></span>`;
-  const row = (x, s = sub(x)) => `<li class="row${x.done ? ' on' : ''}" data-id="${E(x.id)}">${chk(x, `${E(x.t)}を完了`)}<button class="b" data-a="sheet" data-v="task" data-i="${E(x.id)}"><span><span class="t">${E(x.t)}</span>${s ? `<small>${s}</small>` : ''}</span></button></li>`;
+  const row = (x, s = sub(x, 1)) => `<li class="row${x.done ? ' on' : ''}" data-id="${E(x.id)}">${chk(x, `${E(x.t)}を完了`)}<button class="b" data-a="sheet" data-v="task" data-i="${E(x.id)}"><span><span class="t">${E(x.t)}</span>${s ? `<small>${s}</small>` : ''}</span>${x.due === M.T && !x.done ? `<span class="pill">${ic('clock')}${x.time ? x.time + 'まで' : '今日まで'}</span>` : ''}</button></li>`;
   const link = (t, n, a, v, cls = '') => `<li class="row p"><button class="b" data-a="${a}" data-v="${E(v)}"><span class="${cls}">${t}</span>${n !== '' ? `<span class="n">${n}</span>` : ''}${ic('r')}</button></li>`;
   const sec = (h, n, rows, red) => (rows ? `<section><h2${red ? ' class="red"' : ''}>${h}${n !== '' ? `<span>${n}件</span>` : ''}</h2><ul class="card">${rows}</ul></section>` : '');
   const banner = () => {
     const say = M.stop || (M.offline && `つながらないモ〜〜。${M.at ? hm(M.at) + ' の内容を出しています。' : ''}${M.waiting ? `まだ送れていない操作が${M.waiting}件あります。` : ''}`);
     return say ? `<div class="off" role="alert"><span>${say}</span><button class="plain" data-a="online">つなぎ直す</button></div>` : '';
   };
+  /* VINIX の顔。大きな節目と、何もないときだけに出す（ふだんの画面では、じゃまにならないように）。 */
+  const vx = (mood = 'joy') => `<svg class="vx ${mood}" viewBox="0 0 120 112" aria-hidden="true"><defs><linearGradient id="neon"><stop stop-color="#6a5cff"/><stop offset=".5" stop-color="#c04bff"/><stop offset="1" stop-color="#ff5fa8"/></linearGradient></defs>
+<path d="M33 27C20 25 13 15 15 4c8 9 15 11 26 13zM87 27c13-2 20-12 18-23-8 9-15 11-26 13z" fill="#f3e2bd"/><g class="ear"><path d="M28 34C14 28 5 33 3 41c7 7 17 7 25 3zM92 34c14-6 23-1 25 7-7 7-17 7-25 3z" fill="#26242e"/></g>
+<path d="M60 14c22 0 35 13 35 33 0 14-4 24-7 34-4 15-14 23-28 23s-24-8-28-23c-3-10-7-20-7-34 0-20 13-33 35-33z" fill="#fff" stroke="#26242e" stroke-width="3"/><path d="M60 15c-21 0-33 13-33 32 0 4 0 8 1 11 13 1 22-6 22-18 0-10 3-18 10-25z" fill="#26242e"/><path d="M50 16q10 10 20 0l-5 12-5-5-5 5z" fill="#26242e"/>
+<rect x="22" y="40" width="76" height="27" rx="13" fill="url(#neon)"/><rect x="26" y="44" width="68" height="19" rx="9.500" fill="#15121f"/><g class="eyes" fill="none" stroke="#8ff7ff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">${{ joy: '<path d="M39 57l6-6 6 6M69 57l6-6 6 6"/>', calm: '<path d="M39 53q6 6 12 0M69 53q6 6 12 0"/>', wow: '<circle cx="45" cy="53.500" r="4"/><circle cx="75" cy="53.500" r="4"/>' }[mood]}</g>
+<ellipse cx="60" cy="86" rx="25" ry="16" fill="#ffb3c4" stroke="#26242e" stroke-width="3"/><ellipse cx="51" cy="82" rx="2.800" ry="3.600" fill="#26242e"/><ellipse cx="69" cy="82" rx="2.800" ry="3.600" fill="#26242e"/><path d="M51 91q9 7 18 0" fill="none" stroke="#26242e" stroke-width="3" stroke-linecap="round"/></svg>`;
+  const none = (t, mood) => `<div class="card none">${mood ? vx(mood) : ''}<p>${t}</p></div>`;
+  const gauge = (done, all, say) => `<div class="gauge" role="progressbar" aria-label="${say}" aria-valuemax="${all}" aria-valuenow="${done}"><b style="width:${Math.max(done / all * 100, 4)}%"></b></div>`;
+  /** れんぞく記録。1日に1つでも終わらせた日を数える。今日がまだなら、きのうまでの数。 */
+  const streak = () => { const on = M.days.includes(M.T); let n = 0, k = on ? 0 : -1; while (M.days.includes(day(k))) { n++; k--; } return { on, n }; };
   /* 右上：押しまちがいを戻す（どのタブからでも）と、そのほか */
   const tools = (more) => `<div class="tools">${M.hist.length ? `<button class="x" data-a="sheet" data-v="hist" aria-label="さっきの操作を戻す">${ic('undo')}</button>` : ''}${more ? `<button class="x" data-a="sheet" data-v="more" aria-label="そのほか">${ic('dots')}</button>` : ''}</div>`;
   const top = (t, p, say, more) => `${banner()}<div class="top"><div>${p ? `<p>${p}</p>` : ''}<h1>${t}</h1>${say ? `<p class="say">${say}</p>` : ''}</div>${tools(more)}</div>`;
@@ -64,26 +74,27 @@ window.View = (() => {
       const seg = `<div class="sw" style="--at:${M.span === '今日' ? 0 : 1}"><b></b>${['今日', 'これから'].map((k) => `<button data-a="span" data-v="${k}" aria-pressed="${k === M.span}">${k}${k === 'これから' && ask ? '<em aria-label="場所を聞きたい予定があります"></em>' : ''}</button>`).join('')}</div>`;
       const date = `${+M.T.slice(5, 7)}月${+M.T.slice(8)}日（${'日月火水木金土'[new Date(num(M.T)).getUTCDay()]}）`, blank = M.loading && !M.at;
       const say = blank ? '読んでいるモ〜〜' : left ? `あと${left}つだモ〜〜` : done ? '全部終わったモ〜〜' : '今日はのんびりだモ〜〜';
-      const head = top(date, '', say, 1) + (all && !blank ? `<div class="gauge" role="progressbar" aria-label="今日の進み" aria-valuemax="${all}" aria-valuenow="${done}"><b style="width:${Math.max(done / all * 100, 4)}%"></b></div>` : '') + seg;
+      const head = top(date, '', say, 1) + (!blank && (all || M.days.length) ? `<div class="prog">${all ? gauge(done, all, '今日の進み') : '<span></span>'}${M.days.length ? `<button class="fire${streak().on ? ' on' : ''}" data-a="sheet" data-v="streak" aria-label="${streak().n}日れんぞく">${ic('fire')}${streak().n}</button>` : ''}</div>` : '') + seg;
       if (blank) return head + '<div class="card"><div class="sk" style="width:62%"></div><div class="sk" style="width:44%"></div><div class="sk" style="width:55%"></div></div>';
       if (M.span !== '今日') {
         const soon = G.soon(), when = (x) => [x.due, x.plan].filter((v) => v && v > M.T).sort()[0];
         const days = [1, 2, 3, 4, 5, 6, 7].map((n) => { const d = day(n); return [n, d, ev.filter((x) => x.d === d), soon.filter((x) => when(x) === d)]; }).filter((a) => a[2].length || a[3].length);
-        return head + (days.map(([n, d, e, t]) => `<section><h2>${n < 2 ? '明日' : md(d)}</h2><ul class="card">${e.map(er).join('')}${t.map((x) => row(x, x.due === d ? `期限${x.time ? ' ' + x.time : ''}` : x.due ? `期限 ${dn(x.due)}` : '')).join('')}</ul></section>`).join('') || '<div class="card none">1週間、何もないモ〜〜</div>');
+        return head + (days.map(([n, d, e, t]) => `<section><h2>${n < 2 ? '明日' : md(d)}</h2><ul class="card">${e.map(er).join('')}${t.map((x) => row(x, x.due === d ? `期限${x.time ? ' ' + x.time : ''}` : x.due ? `期限 ${dn(x.due)}` : '')).join('')}</ul></section>`).join('') || none('1週間、何もないモ〜〜', 'calm'));
       }
       const todo = G.due().concat(G.plan()), rows = M.all ? todo : todo.slice(0, 7), e = ev.filter((x) => x.d === M.T && !past(x)), gone = ev.filter((x) => x.d === M.T && past(x)), old = G['期限切れ'](), late = G['遅延'](), f = fin().filter((x) => !x.hold).sort(by((x) => String(x.done).padStart(5, '0'))), nf = f.length + gone.length;
       return head + (e.length ? `<section><h2>予定</h2><ul class="card">${e.map(er).join('')}</ul></section>` : '') +
-        `<section><h2>やること</h2>${todo.length ? `<ul class="card">${rows.map((x) => row(x)).join('')}${todo.length > rows.length ? `<li class="row p"><button class="b" data-a="all"><span class="ask">残り${todo.length - rows.length}件を表示</span></button></li>` : ''}</ul>` : `<div class="card none">${done ? 'おつかれさまだモ〜〜' : '何もないモ〜〜'}</div>`}</section>` +
+        `<section><h2>やること</h2>${todo.length ? `<ul class="card">${rows.map((x) => row(x)).join('')}${todo.length > rows.length ? `<li class="row p"><button class="b" data-a="all"><span class="ask">残り${todo.length - rows.length}件を表示</span></button></li>` : ''}</ul>` : none(done ? 'おつかれさまだモ〜〜' : '何もないモ〜〜', done ? 'joy' : 'calm')}</section>` +
         (cnt(old) + cnt(late) ? `<ul class="card gap">${link('遅れているもの', `<span class="cnt">${cnt(old) + cnt(late)}</span>`, 'tidy', cnt(old) ? '期限切れ' : '遅延')}</ul>` : '') +
         (nf ? `<details class="card gap"><summary><span>終わったもの</span><span class="n" style="flex:none">${nf}</span>${ic('r')}</summary><ul>${gone.map(er).join('')}${f.map((x) => row(x, '')).join('')}</ul></details>` : '');
     },
     整理() {
       const { tidy, sel, mode, skip } = M, tot = TIDY.reduce((s, k) => s + cnt(G[k]()), 0);
+      M.peak = Math.max(M.peak, tot);
       let q = G[tidy](), b;
       const seg = `<div class="seg">${TIDY.map((k) => `<button data-a="tidy" data-v="${k}" aria-pressed="${k === tidy}">${k}<span>${cnt(G[k]())}</span></button>`).join('')}</div>`;
       const bar = !q.length ? '' : `<div class="bar"><button class="plain" data-a="mode">${mode === 'one' ? '一覧で見る' : '1件ずつ見る'}</button>${mode === 'one' ? '' : `<button class="plain" data-a="select">${sel ? '選択をやめる' : '選択'}</button>`}</div>${sel ? `<div class="bar"><span class="meta">${sel.size}件を選択中</span><button class="plain" data-a="selall">全部選ぶ</button></div>` : ''}`;
       if (mode === 'one') q = q.filter((x) => !x.done);
-      if (!q.length) b = `<div class="card none">${M.loading && !M.at ? '読んでいるモ〜〜' : tidy === 'Inbox' ? 'Inbox は空っぽだモ〜〜' : tidy + 'はないモ〜〜'}</div>`;
+      if (!q.length) b = M.loading && !M.at ? none('読んでいるモ〜〜') : none(tidy === 'Inbox' ? 'Inbox は空っぽだモ〜〜' : tidy + 'はないモ〜〜', 'joy');
       else if (mode === 'one') {
         const x = [...q.filter((y) => !skip.includes(y.id)), ...skip.map((i) => q.find((y) => y.id === i)).filter(Boolean)][0], u = sub(x), id = E(x.id), hint = M.lists.find((l) => l.i === x.hint), mm = memo();
         const m = mm ? `<button class="btn" data-a="to" data-i="${id}" data-v="${E(mm)}">メモ</button>` : '';
@@ -96,7 +107,7 @@ window.View = (() => {
           '期限切れ': () => `${x.kl || x.rep ? '' : `<span class="lab">期限を延ばす</span>${dates(x.id, '', 'due')}`}<span class="lab">いつやる？</span>${dates(x.id)}`
         }[tidy]()}<div class="${tidy === 'Inbox' ? 'g2' : 'g3'}" style="margin-top:22px">${tidy === 'Inbox' ? '' : `<button class="btn" data-a="done" data-v="${id}">完了</button>`}<button class="btn" data-a="skip" data-i="${id}">スキップ</button><button class="btn del" data-a="del" data-i="${id}"${x.rep ? ' disabled' : ''}>削除</button></div></div>`;
       } else b = `<ul class="card">${q.map((x) => (sel ? `<li class="row pick${sel.has(x.id) ? ' on' : ''}"><button class="b" style="padding-left:0" data-a="tick" data-v="${E(x.id)}" aria-pressed="${sel.has(x.id)}"><span class="chk" style="flex:none"><i>${ic('ok')}</i></span><span style="flex:1;overflow-wrap:anywhere">${E(x.t)}${sub(x) ? `<small>${sub(x)}</small>` : ''}</span></button></li>` : row(x))).join('')}</ul>`;
-      return top('整理', '', tot ? `あと${tot}件だモ〜〜` : 'すっきりしたモ〜〜') + `<div class="stk">${seg}${bar}</div>` + b;
+      return top('整理', '', tot ? `あと${tot}件だモ〜〜` : 'すっきりしたモ〜〜') + (M.at && M.peak ? gauge(M.peak - tot, M.peak, '整理の進み') : '') + `<div class="stk">${seg}${bar}</div>` + b;
     },
     リスト() {
       if (M.list) {
@@ -172,8 +183,12 @@ ${trip ? `<span class="lab">行き帰り</span><ul class="card">${[['行き', 'f
       return [(go ? '行き' : '帰り') + 'を変える', `<p>${E(x.t)}</p><div style="display:grid;gap:10px;margin-top:16px">${[['auto', '自動'], ['home', go ? '家から' : '家へ']].map(([v, t]) => `<button class="btn" data-a="trip" data-i="${E(x.id)}" data-v="${v}" aria-pressed="${v === 'auto' ? !cur : cur === '家'}">${t}</button>`).join('')}</div><label class="lab" for="pl">${go ? '別の場所から' : '別の場所へ'}</label><input id="pl" autocomplete="off" maxlength="100" value="${E(cur && cur !== '家' ? cur : '')}" placeholder="駅やお店の名前">${err}<div id="opt"></div><button class="btn go" style="margin-top:12px" data-a="trip" data-i="${E(x.id)}">この場所にする</button>`];
     },
     hist: () => ['さっきの操作', M.hist.length ? `<button class="btn go" data-a="undo" data-v="0"><small>${E(M.hist[0].t)}</small>元に戻す</button>${M.hist.length > 1 ? `<span class="lab">その前</span><ul class="card">${M.hist.slice(1, 8).map((h) => `<li class="row p"><div class="b"><span class="n">${E(h.t)}</span></div></li>`).join('')}</ul>` : ''}` : '<p>戻すものはないモ〜〜</p>'],
-    more: () => ['そのほか', `<ul class="card">${link('Google タスクを開く', '', 'gt', '')}${link('使い方', '', 'sheet', 'help')}</ul>`],
+    more: () => ['そのほか', `<ul class="card">${link('Google タスクを開く', '', 'gt', '')}${link('使い方', '', 'sheet', 'help')}<li class="row p"><button class="b" data-a="sound" aria-pressed="${!M.quiet}"><span>音</span><span class="sws"><i></i></span></button></li></ul>`],
+    streak: () => {
+      const { on, n } = streak(), w = (new Date(num(M.T)).getUTCDay() + 6) % 7;
+      return ['', `<div class="fest">${vx(on ? 'joy' : 'wow')}<p class="huge">${n}<small>日れんぞく</small></p><div class="week">${[...'月火水木金土日'].map((t, k) => { const d = day(k - w), y = M.days.includes(d); return `<span class="${y ? 'on' : ''}${d === M.T ? ' now' : ''}">${t}<i>${y ? ic('ok') : ''}</i></span>`; }).join('')}</div><p>${on ? 'また明日も会いたいモ〜〜' : n ? `今日1つ終わらせると、${n + 1}日だモ〜〜` : '1つ終わらせて、始めるモ〜〜'}</p></div>`];
+    },
     help: () => ['使い方', `<div class="card" style="padding:4px 18px 14px">${[['今日', '丸を押すと完了。名前を押すと、日付や期限を変えられます。'], ['整理', 'たまったものを1件ずつ片づけます。一覧で選んで、まとめて動かすこともできます。'], ['リスト', '行きたい所やほしい物を、とっておく場所です。'], ['精算', '請求と支払いを記録します。'], ['＋', 'どの画面からでも追加できます。'], ['↩', '押しまちがえたら右上のこのボタン。タブを移っても、開き直しても、その日のうちは戻せます。'], ['話して追加', 'トークのマイクで話すと、用件ごとに分けて Inbox に入れます。']].map(([a, b]) => `<p style="margin-top:12px"><b>${a}</b><br><span class="n">${b}</span></p>`).join('')}</div>`]
   };
-  return { M, V, S, G, E, ic, cnt, sub, row, score, DIR, live, late, find, name, day, dayOf, hm, md, dn, diff, yen };
+  return { M, V, S, G, E, ic, cnt, sub, row, score, DIR, vx, streak, fin, live, late, find, name, day, dayOf, hm, md, dn, diff, yen };
 })();
