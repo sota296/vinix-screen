@@ -4,8 +4,10 @@
  */
 window.Net = (() => {
   const C = window.VINIX, WAIT = [2000, 5000, 15000, 30000], BATCH = 10;
-  const read = (k, d) => { try { return JSON.parse(localStorage.getItem('vinix.' + k)) ?? d; } catch { return d; } };
-  const write = (k, v) => { try { v == null ? localStorage.removeItem('vinix.' + k) : localStorage.setItem('vinix.' + k, JSON.stringify(v)); } catch { /* 覚えられなくても動く */ } };
+  /* 覚えるものは入口ごとに分ける（試し用の中身や送り残しが、本物に混ざらないように）。 */
+  const KEY = 'vinix.' + C.door.slice(0, 8) + '.';
+  const read = (k, d) => { try { return JSON.parse(localStorage.getItem(KEY + k)) ?? d; } catch { return d; } };
+  const write = (k, v) => { try { v == null ? localStorage.removeItem(KEY + k) : localStorage.setItem(KEY + k, JSON.stringify(v)); } catch { /* 覚えられなくても動く */ } };
   let door = '', session = read('s', ''), queue = read('q', []), ref = read('ref', {}), lists = read('newLists', {});
   let sending = false, tries = 0, timer = 0, logging = null, on = {};
 
