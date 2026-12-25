@@ -134,6 +134,16 @@ window.Fx = (() => {
     },
     /** 画面の切りかえ */
     page(el, dir) { go(el, [{ transform: `translateX(${dir * 22}px)`, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 240, easing: OUT }); },
+    /** 数字が、前の数から今の数へ流れる */
+    roll(el, a, b, say) { if (calm()) return; const t0 = performance.now(), f = (t) => { const p = Math.min((t - t0) / 520, 1); el.textContent = say(Math.round(a + (b - a) * (1 - (1 - p) ** 3))); if (p < 1 && el.isConnected) requestAnimationFrame(f); }; f(t0); go(el, [{ transform: 'scale(1)' }, { transform: 'scale(1.08)', offset: .5 }, { transform: 'scale(1)' }], { duration: 520 }); },
+    /** 送ると、矢印が上へ飛び、下から次が来る */
+    sent(el) { go(el, [{ transform: 'none', opacity: 1 }, { transform: 'translateY(-26px)', opacity: 0, offset: .42 }, { transform: 'translateY(26px)', opacity: 0, offset: .43 }, { transform: 'none', opacity: 1 }], { duration: 420, easing: OUT }); },
+    /** 戻ってきた行を、しばらく光らせる */
+    glow(els) { els.filter(Boolean).slice(0, 12).forEach((e) => go(e, [{ backgroundColor: 'var(--tint)' }, { backgroundColor: 'var(--tint)', offset: .6 }, { backgroundColor: 'transparent' }], { duration: 2200 })); },
+    /** 払いきらなかったカレンダーが、元の場所へ戻る */
+    settle(el) { const from = el.style.transform; el.style.transform = el.style.opacity = ''; go(el, [{ transform: from }, { transform: 'none' }], { duration: 300, easing: SPRING }); },
+    /** 開いたタブの絵が、小さくはねる */
+    hop(el) { go(el, [{ transform: 'none' }, { transform: 'translateY(-5px) scale(1.08)', offset: .4 }, { transform: 'none' }], { duration: 320, easing: 'ease-out' }); },
     pop(el) { go(el, [{ transform: 'scale(.8)' }, { transform: 'scale(1)' }], { duration: 380, easing: SPRING }); },
     rise(el) { go(el, [{ transform: 'translateY(24px) scale(.94)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 340, easing: SPRING }); },
     shake(el) { buzz(30); go(el, [0, -7, 6, -4, 2, 0].map((x) => ({ transform: `translateX(${x}px)` })), { duration: 320 }); },
