@@ -209,7 +209,7 @@
     const z = now(all); Net.push(a.flatMap(([id, x], n) => change(id, x, z[n][1]))); snap(); return { l, a, z };
   };
   const title = (x) => (x.where === 'pay' && x.who ? [x.who, x.what].filter(Boolean).join('　') : x.t);
-  const at = (x) => (x.where !== 'my' ? name(x.where) : x.plan ? dn(x.plan) : late(x) ? '遅れているもの' : '日付なし');
+  const at = (x) => (x.where !== 'my' ? name(x.where) : x.plan ? dn(x.plan) : late(x) ? '遅延' : '日付なし');
   /** 戻した結果を、3つに分けて言う：何をした・どれを・どこからどこへ。ab は [戻す前, 戻した後] */
   const told2 = (ab, skip) => {
     const n = ab.length, [x, y] = ab[0] || [], t = skip ? skip.t : ab.map(([p, q]) => title(q || p)).join('、'), all = (f) => ab.every(([p, q]) => p && q && f(p) === f(x) && f(q) === f(y)) && f(x) !== f(y), arrow = (f) => `<s>${E(f(x))}</s><i>→</i><b>${E(f(y))}</b>`;
@@ -369,11 +369,11 @@
       M.hist.unshift({ n: { i: 'r', a: 'スキップ', t: x.t }, t: `${x.t}　スキップ`, ms: Date.now(), b: [], way: 'left', skip: i }); M.hist.length = Math.min(M.hist.length, 60);
       M.front = null; M.skip = [...M.skip.filter((y) => y !== i), i]; const next = Fx.card('left'); snap(); draw(); next();
     },
-    by(v) { M.by = M.by === v ? '' : v; draw(); Fx.pop($(`.tile[data-v="${v}"]`)); document.querySelectorAll('#view section').forEach((e) => Fx.page(e, 1)); },
+    who(v) { M.open.has(v) ? M.open.delete(v) : M.open.add(v); draw(); },
     async copy(v, e) {
       const t = payText(v); let done = false; try { await navigator.clipboard.writeText(t); done = true; } catch { const a = document.createElement('textarea'); a.value = t; a.style.cssText = 'position:fixed;top:0;opacity:0'; document.body.append(a); a.select(); try { done = document.execCommand('copy'); } catch { /* 下で知らせる */ } a.remove(); }
       if (done && e) { const i = e.querySelector('svg'); if (i) { const o = e.innerHTML; e.innerHTML = ic('ok'); Fx.pop(e.firstChild); setTimeout(() => { if (e.isConnected) e.innerHTML = o; }, 1500); } Fx.buzz(10); }
-      toast(done ? { i: 'copy', a: 'コピーした', t: `${v ? `${v}の` : ''}一覧` } : 'コピーできなかったモ〜〜', '', 3000);
+      toast(done ? { i: 'copy', a: 'コピーした', t: `${v}の一覧` } : 'コピーできなかったモ〜〜', '', 3000);
     },
     /** 戻したあとの「編集する」：登録する前の画面を、書いた中身のまま開く */
     again() {
