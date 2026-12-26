@@ -92,7 +92,7 @@
     $('#bulk')?.remove(); $('nav').style.display = $('#add').style.display = bk ? 'none' : '';
     if (bk) {
       const i = E([...M.sel].join(','));
-      $('#tabs').insertAdjacentHTML('beforeend', `<div id="bulk"><button data-a="sheet" data-v="date" data-i="${i}">日付</button><button data-a="sheet" data-v="pick" data-i="${i}">リスト化</button><button data-a="bdone" data-i="${i}">完了</button><button class="red" data-a="del" data-i="${i}">削除</button></div>`);
+      $('#tabs').insertAdjacentHTML('beforeend', `<div id="bulk"><button data-a="sheet" data-v="date" data-i="${i}">日付</button><button data-a="sheet" data-v="pick" data-i="${i}">リストへ</button><button data-a="bdone" data-i="${i}">完了</button><button class="red" data-a="del" data-i="${i}">削除</button></div>`);
       if (!M.sel.size) $('#bulk').querySelectorAll('button').forEach((b) => { b.disabled = true; });
     }
     const nav = $('nav'), tabs = ['今日', '整理', 'リスト', '精算'];
@@ -163,6 +163,7 @@
     const f = M.sh.f; Object.assign(f, { who: $('#who').value, what: $('#what').value, put: $('#amt').value }); if (!M.sh.i && !M.sh.fix) keep('pay', { dir: f.dir, who: f.who, what: f.what, put: f.put });
     document.querySelectorAll('#sheet [data-a=dir]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.v === f.dir)); const d = $('#sheet .sw.dir'); d.style.setProperty('--at', f.dir === '支払い' ? 1 : 0); d.dataset.d = f.dir; $('#sheet').dataset.d = f.dir; $('#sheet .yen i').textContent = f.dir && f.put.trim() ? (f.dir === '請求' ? '+' : '−') : '';
     $('#sheet .un').setAttribute('aria-pressed', !f.put.trim());
+    const g = $('#sheet .go[data-a=pay]'), sig = [f.dir, f.who, f.what, f.put].join('\n'); if (g) { M.sh.sig ??= sig; g.disabled = sig === M.sh.sig; } // 直していないうちは、保存は押せない
   };
   const fill = (f) => { Object.assign(M.sh.f, f); $('#who').value = f.who; $('#what').value = f.what; $('#amt').value = f.put; form(); };
 
@@ -449,7 +450,7 @@
     if (e.target.id === 'q') return search(); const s = M.sh; if (!s) return;
     if (e.target.id === 'far') { const v = e.target.value; if (v) s.n === 'add' ? A.strip(v) : setPlan(s.i, v, s.n === 'ddate' ? 'due' : 'plan'); return; }
     if (e.target.id === 'ad') { addKeep(); words(); }
-    if (s.n === 'task' && $('#tn')) { const x = find(s.i), d = { t: $('#tn').value, due: $('#td').value }; if (x) keep('task' + x.id, d.t === x.t && d.due === (x.due || '') ? null : d); }
+    if (s.n === 'task' && $('#tn')) { const x = find(s.i), d = { t: $('#tn').value, due: $('#td').value }; if (x) keep('task' + x.id, d.t === x.t && d.due === (x.due || '') ? null : d); const g = $('#sheet [data-a=save]'); if (g && x) g.disabled = !M.drafts['task' + x.id]; }
     if (['who', 'what', 'amt'].includes(e.target.id)) form();
     if (s.n === 'place' && $('#pl')) keep('place' + s.i, $('#pl').value);
   });
