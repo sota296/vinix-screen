@@ -478,7 +478,7 @@
   const h0 = Net.read('hist', null); if (h0 && h0.T === M.T) M.hist = h0.h; // 開き直しても、その日のうちは戻せる
   M.days = Net.read('days', []);
   Fx.drag($('#sheet'), hide);
-  Fx.swipe($('#view'), (e) => [e.querySelector('[data-a=skip]'), e.querySelector('[data-a=plan][data-f=plan]')]);
+  Fx.swipe($('#view'), (e) => [e.querySelector('[data-a=skip]'), e.querySelector('[data-a=plan][data-f=plan]')]); Fx.span($('#view'), () => (M.tab === '今日' && !M.sh && !$('#fest') ? M.span : ''), (v) => A.span(v));
   $('#view').addEventListener('scroll', (e) => { if (e.target.className === 'reel') { clearTimeout(gliding); gliding = setTimeout(rested, 110); } }, true);
   /* 書いている途中にボタンを押しても、キーボードを閉じない（画面が上下に動かないように） */
 const writing = () => /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName) && $('#sheet').contains(document.activeElement), low = (t) => t.closest('#sheet.low') && !t.closest('input,textarea,label,[data-a=hide]');

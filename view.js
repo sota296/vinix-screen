@@ -189,7 +189,7 @@ window.View = (() => {
       const cards = people(a).map(({ n, l, net: k, un, pSum }) => {
         const op = M.open.has(n), onlyUn = !k && !pSum && un;
         const val = onlyUn ? '<i class="sr">未定</i><span aria-hidden="true">？</span>' : `${k > 0 ? '<i class="sr">もらう </i>+' : k < 0 ? '<i class="sr">はらう </i>−' : ''}${yen(Math.abs(k))}`;
-        const dot = !onlyUn && un ? '<i class="ud" aria-hidden="true"></i><i class="sr">（未定あり）</i>' : '';
+        const dot = !onlyUn && un ? '<i class="ud" aria-hidden="true">？</i><i class="sr">（未定あり）</i>' : '';
         return `<section class="pp${op ? ' open' : ''}"><h2><button class="hd" data-a="who" data-v="${E(n)}" aria-expanded="${op}"><span class="who"><span>${E(n)}</span>${dot}</span><span class="sum">${val}</span>${ic('r')}</button><button class="x" data-a="copy" data-v="${E(n)}" aria-label="${E(n)}の一覧をコピー">${ic('copy')}</button></h2>${op ? `<ul>${l.map((x) => li(x, x.what || '内容なし', amt(x))).join('')}</ul>` : ''}</section>`;
       }).join('');
       return top('精算', '', '') + (a.some((x) => x.who) ? `<div class="money"><p class="net" aria-label="差し引き"><b class="${net > 0 ? 'in' : net < 0 ? 'out' : ''}">${net > 0 ? '+' : net < 0 ? '−' : ''}${yen(Math.abs(net))}</b></p></div>` : '') + (cards ? `<div class="card pps">${cards}</div>` : '') + sec('そのほか', '', rest.map((x) => li(x, x.t, '')).join('')) +
