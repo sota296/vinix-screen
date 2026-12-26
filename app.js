@@ -117,7 +117,7 @@
     const [t, b] = S[M.sh.n](M.sh.i ? find(M.sh.i.split(',')[0]) : undefined, M.sh.i || ''), s = $('#sheet');
     s.innerHTML = `<header><i class="grip"></i><h2 id="sh" tabindex="-1">${E(t)}</h2><button class="x" data-a="hide" aria-label="閉じる">${ic('x')}</button></header>${b}${b.includes('class="foot"') ? '' : '<div style="height:calc(24px + env(safe-area-inset-bottom,0px))"></div>'}`;
     if (!stay) { s.style.transform = ''; s.style.animation = 'none'; s.offsetWidth; s.style.animation = ''; s.scrollTop = 0; $('#sh').focus({ preventScroll: true }); }
-  };
+  }, reguide = () => { if (M.sh?.n === 'help') drawSheet(1); };
   const open = (n, i, w, quiet) => {
     let k; if (n.startsWith('trip:')) { [, k] = n.split(':'); i = n.slice(6 + k.length); n = 'trip'; }
     const x = i ? find(i.split(',')[0]) : undefined;
@@ -346,7 +346,7 @@
     selall() { M.sel = new Set(G[M.tidy]().filter((x) => !x.done).map((x) => x.id)); draw(); },
     all() { M.all = true; draw(); }, mode() { settle(); M.mode = M.mode === 'one' ? 'list' : 'one'; M.sel = null; draw(); }, select() { M.sel = M.sel ? null : new Set(); draw(); },
     tick(v) { M.sel.has(v) ? M.sel.delete(v) : M.sel.add(v); draw(); }, bdone(v, e) { finish(e.dataset.i.split(',')); }, list(v) { settle(); M.list = v || null; draw(1); },
-    sheet(v, e) { open(e.id === 'add' && M.tab === '精算' ? 'pay' : v, e.dataset.i, e.dataset.w); if (M.sh && e.dataset.y) M.sh.y = 1; }, hide, undo,
+    guide(v) { Guide.go(v); drawSheet(); }, sheet(v, e) { if (v === 'help') { Guide.go(''); Guide.load(reguide); } open(e.id === 'add' && M.tab === '精算' ? 'pay' : v, e.dataset.i, e.dataset.w); if (M.sh && e.dataset.y) M.sh.y = 1; }, hide, undo,
     lap() { const q = new Set(G[M.tidy]().map((x) => x.id)); M.skip = M.skip.filter((i) => !q.has(i)); M.front = null; draw(); Fx.back('right'); },
     retry() { const h = redo; redo = null; if (!h) return; const c = h.c.filter(([id]) => find(id)); if (!c.length) return; op({ i: 'up', a: 'もう一度、保存', t: nm(c.map((q) => q[0])) }, c.map((q) => q[0]), () => c.forEach(([id, to]) => { const x = find(id); if (to.deleted) { M.items = M.items.filter((y) => y !== x); return; } if ('list' in to) x.where = to.list; if (to.title) x.t = to.title; if ('due' in to) { to.due ? x.plan = to.due : delete x.plan; } if ('deadline' in to) { to.deadline ? x.due = to.deadline : delete x.due; } if ('done' in to) { to.done ? x.done = hm(Date.now()) : delete x.done; } if ('what' in to) x.what = to.what; })); },
     done(v) {
@@ -488,13 +488,13 @@ const writing = () => /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName) 
   let tp = null; $('#sheet').addEventListener('touchstart', (e) => { const q = e.touches[0]; tp = e.touches.length === 1 && low(e.target) && writing() ? { x: q.clientX, y: q.clientY, t: e.target } : null; }, { passive: true });
   $('#sheet').addEventListener('touchend', (e) => { const p = tp, q = e.changedTouches[0]; tp = null; if (!p || !e.cancelable || Math.hypot(q.clientX - p.x, q.clientY - p.y) > 10) return; e.preventDefault(); const b = p.t.closest('button'); if (b && !b.disabled) b.click(); }, { passive: false });
   const u0 = lastUi(); if (u0) { Object.assign(M, { tab: u0.tab, span: u0.span, tidy: u0.tidy, mode: u0.mode, list: u0.list }); if (M.list && !M.lists.some((l) => l.i === M.list)) M.list = null; } else if (goal.tab) M.tab = goal.tab;
-  draw(1); if (!u0 && goal.add) open('add'); if (goal.place) { toast({ i: 'pin', a: '場所の画面を開いています' }, '', 60000); toPlace(); }
+  draw(1); if (!u0 && goal.add) open('add'); if (goal.guide) { Guide.go(goal.guide); open('help'); } if (goal.place) { toast({ i: 'pin', a: '場所の画面を開いています' }, '', 60000); toPlace(); }
   if (u0?.sh) open(u0.sh, '', '', 1); else if (!u0) Fx.stagger(document.querySelectorAll('#view .row'));
   /* LINE からの最初の1回は、LINE が正しいアドレスで開き直す。それをすぐ済ませる（あとに回すと、使っている途中で画面が戻る）。 */
   const first = !window.VINIX.base && new URLSearchParams(location.search).has('liff.state') ? Net.line().catch(() => {}) : null;
   Net.start({ result, idle, stuck }).then(async () => {
     await first;
     if (Net.size()) { want = true; Net.flush(); } else await load();
-    if (!window.VINIX.base) Net.line().catch(() => {});
+    if (goal.guide) Guide.load(reguide); if (!window.VINIX.base) Net.line().catch(() => {});
   }).catch(() => { M.loading = false; stuck('door'); });
 })();

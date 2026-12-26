@@ -18,7 +18,7 @@ window.Net = (() => {
   };
   /* どのボタンから開いたか。tab：最初に出すタブ、add：書きこむ画面、place：場所を決める予定（e は予定の印） */
   const TABS = { today: '今日', tidy: '整理', list: 'リスト', pay: '精算' };
-  const goal = () => { const p = params(), v = p.get('p') || ''; return { key: ['p', 'e', 'f'].map((k) => p.get(k) || '').join(), tab: Object.hasOwn(TABS, v) ? TABS[v] : undefined, add: v === 'add', place: v === 'place' && p.get('e') ? { e: p.get('e'), f: ['from', 'back'].includes(p.get('f')) ? p.get('f') : '', same: p.get('s') === '1' } : null }; };
+  const goal = () => { const p = params(), v = p.get('p') || ''; return { key: ['p', 'e', 'f'].map((k) => p.get(k) || '').join(), tab: Object.hasOwn(TABS, v) ? TABS[v] : undefined, add: v === 'add', guide: v === 'guide' ? p.get('e') || '-' : '', place: v === 'place' && p.get('e') ? { e: p.get('e'), f: ['from', 'back'].includes(p.get('f')) ? p.get('f') : '', same: p.get('s') === '1' } : null }; };
   const marked = async (evs, e) => { for (const x of evs) { const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(x.id)); if ([...new Uint8Array(h)].map((b) => b.toString(16).padStart(2, '0')).join('').startsWith(e)) return x; } return null; };
   async function findDoor() {
     for (const id of [params().get('d'), read('d', '')]) {

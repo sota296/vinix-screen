@@ -269,7 +269,7 @@ ${trip ? `<span class="lab">行き帰り</span><ul class="card">${[['行き', 'f
       const { on, n } = streak(), w = (new Date(num(M.T)).getUTCDay() + 6) % 7;
       return ['', `<div class="fest"><p class="huge">${n}<small>日れんぞく</small></p>${vx(on ? 'joy' : 'rest')}<div class="week">${[...'月火水木金土日'].map((t, k) => { const d = day(k - w), y = M.days.includes(d); return `<span class="${y ? 'on' : ''}${d === M.T ? ' now' : ''}">${t}<i>${y ? ic('ok') : ''}</i></span>`; }).join('')}</div><p>${on ? 'また明日も会いたいモ〜〜' : n ? `今日1つ終わらせると、${n + 1}日だモ〜〜` : '1つ終わらせて、始めるモ〜〜'}</p></div>`];
     },
-    help: () => ['Makiba の使い方', `<div class="card" style="padding:4px 18px 14px">${[['今日', '丸を押すと完了。名前を押すと、日付や期限を変えられます。'], ['整理', '1件ずつ片づけます。カードを右へ払うと「今日」、左なら「スキップ」。一覧で選べば、まとめて動かせます。'], ['リスト', '行きたい所やほしい物を、とっておく場所です。VINIX の一言は、押すと日を決められ、横に払うと次に変わります。'], ['精算', 'もらうお金と、はらうお金を、人ごとにまとめます。上の金額を押すと、その分だけ出ます。'], ['＋', '続けて入れられます。「今日 牛乳を買う」と書くと、今日のタスクになります。「明日 」も使えます。'], ['↩', '押しまちがえたら、右上のこのボタン。その日のうちは、1つずつ選んで戻せます。'], ['話して追加', 'トークのマイクで話すと、用件ごとに分けて Inbox に入れます。']].map(([a, b]) => `<p style="margin-top:12px"><b>${a}</b><br><span class="n">${b}</span></p>`).join('')}</div>`]
+    help: () => Guide.view()
   };
   return { note, memo, M, V, S, G, E, tells, ic, cnt, rest, TIDY, kindOf, chips, pickCal, gotRows, chain, hx, payText, kept, sub, row, score, DIR, vx, season, streak, fin, live, late, find, name, day, dayOf, hm, md, dn, diff, yen };
 })();
