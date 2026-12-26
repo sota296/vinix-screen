@@ -252,7 +252,7 @@ ${why ? `<p class="meta" style="margin-top:18px">${why}</p>` : `<div class="fld"
       if (!M.ask || x.a <= Date.now()) return [x.t, `<p>${when}${x.place ? '<br>' + E(x.place) : ''}</p>${x.a <= Date.now() ? '' : '<p class="meta" style="margin-top:14px">いまは、場所を変えられません。</p>'}`];
       const ask = x.k === 'unknown';
       return [ask ? '場所はどこモ〜〜？' : x.t, `<p>${ask ? E(x.t) + '<br>' : ''}${when}</p>
-<label class="lab" for="pl">駅やお店の名前</label><input id="pl" autocomplete="off" maxlength="100" value="${E(M.drafts['place' + x.id] ?? (x.k === 'place' ? x.place : ''))}" placeholder="下北沢駅">${err}<div id="opt"></div><button class="btn go" style="margin-top:12px" data-a="place" data-i="${id}">この場所にする</button>
+${ask && (x.same || M.sh.same) ? `<button class="btn go" style="margin-top:14px" data-a="place" data-i="${id}" data-v="same">${x.same ? '前と同じ：' + E(x.same) : '前と同じ場所'}</button>` : ''}<label class="lab" for="pl">駅やお店の名前</label><input id="pl" autocomplete="off" maxlength="100" value="${E(M.drafts['place' + x.id] ?? (x.k === 'place' ? x.place : ''))}" placeholder="下北沢駅">${err}<div id="opt"></div><button class="btn${ask && (x.same || M.sh.same) ? '' : ' go'}" style="margin-top:12px" data-a="place" data-i="${id}">この場所にする</button>
 <div class="g2" style="margin-top:22px">${[['home', '家'], ['online', 'オンライン'], ['none', '移動なし'], ['undecided', 'まだ未定']].map(([k, v]) => `<button class="btn" data-a="place" data-i="${id}" data-v="${k}">${v}</button>`).join('')}</div>
 ${trip ? `<span class="lab">行き帰り</span><ul class="card">${[['行き', 'from'], ['帰り', 'back']].map(([t, k]) => link(t, E(x[k] || '自動'), 'sheet', 'trip:' + k + ':' + x.id)).join('')}</ul>` : ''}`];
     },
