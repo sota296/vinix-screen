@@ -146,7 +146,7 @@ window.View = (() => {
       } else if (mode === 'one') {
         const x = [...q.filter((y) => y.id === M.front), ...q.filter((y) => !skip.includes(y.id)), ...skip.map((i) => q.find((y) => y.id === i)).filter(Boolean)][0], u = sub(x), id = E(x.id), hint = M.lists.find((l) => l.i === x.hint), mm = memo();
         const m = mm ? `<button class="btn" data-a="to" data-i="${id}" data-v="${E(mm)}">メモ</button>` : '';
-        const li = (hint ? `<button class="btn" data-a="to" data-i="${id}" data-v="${E(hint.i)}">${E(hint.n)}</button>` : '') + m + `<button class="btn" data-a="sheet" data-v="pick" data-i="${id}"${hint && m ? '' : ` style="grid-column:span ${hint || m ? 2 : 3}"`}>${hint ? 'ほか' : 'リストを選ぶ'}</button>`;
+        const li = (hint ? `<button class="btn" data-a="to" data-i="${id}" data-v="${E(hint.i)}">${E(hint.n)}</button>` : '') + m + `<button class="btn" data-a="sheet" data-v="pick" data-i="${id}"${hint && m ? '' : ` style="grid-column:span ${hint || m ? 2 : 3}"`}>${hint ? 'その他' : 'リストを選ぶ'}</button>`;
         const lst = `<p class="or">または</p><span class="lab">リストに入れる</span><div class="g3">${li}</div>`;
         const nx = [...q.filter((y) => !skip.includes(y.id)), ...skip.map((i) => q.find((y) => y.id === i)).filter(Boolean)].find((y) => y !== x);
         b = `<div class="deck"><div class="card one"><div class="ttl"><p class="big${x.t.length > 28 ? ' long' : ''}">${E(x.t)}</p>${u ? `<p class="meta" style="font-size:16px">${u}</p>` : ''}</div>${{
@@ -184,7 +184,7 @@ window.View = (() => {
     const x = one(i), cur = now && x && x.where === 'my' ? x[f] || '' : '', on = (v) => (cur && cur === v ? ' aria-pressed="true"' : ''), far = cur > day(1);
     const skip = !now && x && f === 'plan' && x.plan === M.T && x.where === 'my', id = E(i), n = 3 - (skip ? 1 : 0) + (no ? 1 : 0);
     const b = (v, t) => `<button class="btn" data-a="plan" data-f="${f}" data-i="${id}" data-v="${v}"${v && on(v)}>${t}</button>`;
-    return `<div class="${n === 4 ? 'g2 d' : n === 3 ? 'g3' : 'g2'}">${skip ? '' : b(M.T, '今日')}${b(day(1), '明日')}<button class="btn" data-a="sheet" data-v="${f === 'due' ? 'ddate' : 'date'}" data-i="${id}"${far ? ' aria-pressed="true"' : ''}>${far ? md(cur) : '別の日'}</button>${no ? b('', no) : ''}</div>`;
+    return `<div class="${n === 4 ? 'g2 d' : n === 3 ? 'g3' : 'g2'}">${skip ? '' : b(M.T, '今日')}${b(day(1), '明日')}<button class="btn" data-a="sheet" data-v="${f === 'due' ? 'ddate' : 'date'}" data-i="${id}"${far ? ' aria-pressed="true"' : ''}>${far ? md(cur) : 'その他'}</button>${no ? b('', no) : ''}</div>`;
   };
   const err = '<p class="err" id="er" role="alert"></p>';
   /** どこに入れるか。いちばん下に固定し、選んでも上の中身だけが入れかわる */
@@ -196,17 +196,17 @@ window.View = (() => {
   /** 月を1回押せば、その月の日が全部見えるカレンダー。先の日でも、2回押せば選べる。at：日の札に付けるもの */
   const cal = (cur, mon, at, lead = '', end = '') => {
     const m0 = M.T.slice(0, 7), m = mon || (cur || M.T).slice(0, 7), add = (n) => iso(new Date(Date.UTC(+m0.slice(0, 4), +m0.slice(5) - 1 + n, 1))).slice(0, 7), all = Array.from({ length: 13 }, (_, n) => add(n));
-    const f = m === m0 ? num(M.T) : num(m + '-01'), s0 = f - new Date(f).getUTCDay() * 864e5, has = new Set([...M.evs.map((x) => x.d), ...my().filter((x) => !x.done).flatMap((x) => [x.due, x.plan])]);
-    const cell = (k) => { const d = iso(new Date(s0 + k * 864e5)), y = k % 7, one = d.endsWith('-01'); return `<button class="${y === 0 ? 'sun' : y === 6 ? 'sat' : ''}${d === M.T ? ' now' : ''}${d.slice(0, 7) !== m ? ' oth' : ''}${has.has(d) ? ' has' : ''}" ${at} data-v="${d}"${d < M.T ? ' disabled' : ''} aria-pressed="${d === cur}" aria-label="${md(d)}${has.has(d) ? '、予定あり' : ''}">${one ? `<small>${+d.slice(5, 7)}月</small>` : ''}${+d.slice(8)}</button>`; };
+    const f = m === m0 ? num(M.T) : num(m + '-01'), s0 = f - new Date(f).getUTCDay() * 864e5;
+    const cell = (k) => { const d = iso(new Date(s0 + k * 864e5)), y = k % 7, one = d.endsWith('-01'); return `<button class="${y === 0 ? 'sun' : y === 6 ? 'sat' : ''}${d === M.T ? ' now' : ''}${d.slice(0, 7) !== m ? ' oth' : ''}" ${at} data-v="${d}"${d < M.T ? ' disabled' : ''} aria-pressed="${d === cur}" aria-label="${md(d)}">${one ? `<small>${+d.slice(5, 7)}月</small>` : ''}${+d.slice(8)}</button>`; };
     return `<div class="mon">${lead}<div class="ms">${all.map((v, k) => `<button data-a="mon" data-v="${v}" aria-pressed="${v === m}">${k && v.endsWith('-01') ? v.slice(0, 4) + '年' : ''}${+v.slice(5)}月</button>`).join('')}<label class="dt"><span>もっと先</span><input type="date" id="far" min="${M.T}" aria-label="もっと先の日"></label></div>${end}</div><div class="wk" aria-hidden="true">${[...'日月火水木金土'].map((t) => `<span>${t}</span>`).join('')}</div><div class="dg">${Array.from({ length: 42 }, (_, k) => cell(k)).join('')}</div>`;
   };
   /** 追加の画面の日付えらび。キーボードを出したまま、上に重ねる */
-  const pickCal = (s, plan) => { const v = s.pick === 'dl' ? s.dl : plan, t = s.pick === 'dl' ? '期限' : 'やる日'; return cal(v, s.mon, 'data-a="strip"', `<button class="bk" data-a="strip" data-v="" aria-label="${t}をえらぶのをやめる">${ic('back')}${t}</button>`, v ? '<button class="bk" data-a="strip" data-v="none">外す</button>' : ''); };
+  const pickCal = (s, plan) => { const v = s.tmp, t = s.pick === 'dl' ? '期限' : 'やる日'; return cal(v, s.mon, 'data-a="strip"', `<button class="bk" data-a="strip" data-v="" aria-label="${t}をえらぶのをやめる">${ic('back')}${t}</button>`, v ? '<button class="bk" data-a="strip" data-v="none">外す</button>' : '') + `<button class="btn go" data-a="strip" data-v="ok"${v === (s.pick === 'dl' ? s.dl : plan) ? ' disabled' : ''}>決定</button>`; };
   /** やる日と期限の札 */
   const chips = (w, plan, dl) => {
     if (kindOf(w) === 'list') return M.lists.map((l) => `<button data-a="where" data-v="${E(l.i)}" aria-pressed="${w === l.i}">${E(l.n)}</button>`).join('');
     const on = w === 'my', far = on && plan && diff(plan) > 1;
-    return `<button data-a="aplan" data-v="${M.T}" aria-pressed="${on && plan === M.T}">今日</button><button data-a="aplan" data-v="${day(1)}" aria-pressed="${on && plan === day(1)}">明日</button><button data-a="pick" data-v="plan" aria-pressed="${!!far}">${far ? md(plan).replace(/\(.\)/, '') : '別の日'}</button><button data-a="pick" data-v="dl" aria-pressed="${!!dl}">${dl ? '期限 ' + dn(dl).replace(/\(.\)/, '') : '期限'}</button>`;
+    return `<button data-a="aplan" data-v="${M.T}" aria-pressed="${on && plan === M.T}">今日</button><button data-a="aplan" data-v="${day(1)}" aria-pressed="${on && plan === day(1)}">明日</button><button data-a="pick" data-v="plan" aria-pressed="${!!far}">${far ? md(plan).replace(/\(.\)/, '') : 'その他'}</button><button data-a="pick" data-v="dl" aria-pressed="${!!dl}">${dl ? '期限 ' + dn(dl).replace(/\(.\)/, '') : '期限'}</button>`;
   };
   /** この画面で入れたもの。押すと、書く欄に戻して直せる */
   const gotRows = () => M.sh.got.map((i) => find(i)).filter(Boolean).map((x) => { const p = x.where === 'pay', t = p ? [x.who, x.what].filter(Boolean).join('　') : x.t; return `<li><button data-a="regot" data-v="${E(x.id)}" aria-label="${E(t)}を直す"><i>${ic('ok')}</i><span>${E(t)}</span><small>${p ? DIR[x.dir] + '・' + (x.amt == null ? '未定' : yen(x.amt)) : [x.plan && dn(x.plan), x.due && '期限 ' + dn(x.due), !x.plan && !x.due && name(x.where)].filter(Boolean).join('・')}</small></button><button class="rm" data-a="rm" data-v="${E(x.id)}" aria-label="${E(t)}を消す">${ic('x')}</button></li>`; }).join('');
@@ -223,11 +223,13 @@ window.View = (() => {
 ${why ? `<p class="meta" style="margin-top:18px">${why}</p>` : `<div class="fld" style="margin-top:20px"><label>名前<input id="tn" autocomplete="off" maxlength="500" value="${E(f.t)}"></label><label>期限<input id="td" type="date" value="${E(f.due)}"></label></div>`}${err}
 <div class="g3" style="margin-top:14px"><button class="btn" data-a="sheet" data-v="pick" data-i="${id}"${x.rep ? ' disabled' : ''}>リストへ</button>${end}</div>${why ? '' : `<div class="foot"><button class="btn go" data-a="save" data-i="${id}"${d ? '' : ' disabled'}>保存</button></div>`}`];
     },
-    date(x, i, due) {
-      const n = i.split(',').length;
-      return [due ? '期限を延ばす' : '日付を選ぶ', `<p>${n > 1 ? n + '件まとめて' : E(x.t)}</p>${!due && M.sel ? `<div style="margin-top:14px">${dates(i, '日付なし')}</div>` : ''}<div class="cal">${cal(x && n < 2 && x[due ? 'due' : 'plan'] >= M.T ? x[due ? 'due' : 'plan'] : '', M.sh.mon, `data-a="plan" data-f="${due ? 'due' : 'plan'}" data-i="${E(i)}"`)}</div>${err}`];
+    /* やる日と期限を、1つのカレンダーで。日を押しても選ぶだけで、「決定」で決まる（M.sh.v が選んでいるもの、v0 が元の日） */
+    date(x, i) {
+      const s = M.sh, n = i.split(',').length, both = i.split(',').every((k) => { const y = find(k); return y && !y.kl && !y.rep; }), d = s.v[s.side], q = (v, t) => `<button class="btn" data-a="plan" data-f="plan" data-i="${E(i)}" data-v="${v}">${t}</button>`;
+      const tab = (k, t) => `<button data-a="side" data-v="${k}" aria-pressed="${s.side === k}">${t}<small>${s.v[k] ? md(s.v[k]) : 'なし'}</small></button>`;
+      return [n > 1 ? n + '件まとめて' : x.t, `${M.sel ? `<div class="g3" style="margin-bottom:14px">${q(M.T, '今日')}${q(day(1), '明日')}${q('', '日付なし')}</div>` : ''}${both ? `<div class="sw two" style="--at:${s.side === 'due' ? 1 : 0}"><b></b>${tab('plan', 'やる日')}${tab('due', '期限')}</div>` : ''}<div class="cal">${cal(d, s.mon, 'data-a="day"', '', d ? '<button class="bk" data-a="day" data-v="">外す</button>' : '')}</div>${err}<div class="foot"><button class="btn go" data-a="fix"${s.v.plan === s.v0.plan && s.v.due === s.v0.due ? ' disabled' : ''}>決定</button></div>`];
     },
-    ddate: (x, i) => S.date(x, i, 1),
+    ddate: (x, i) => S.date(x, i),
     pick(x, i) {
       const n = i.split(',').length, h = n < 2 && M.lists.find((l) => l.i === x.hint);
       return ['どのリスト？', `<p style="margin-bottom:14px">${n > 1 ? n + '件まとめて' : E(x.t)}</p>${h ? `<button class="btn go" style="margin-bottom:10px" data-a="to" data-i="${E(i)}" data-v="${E(h.i)}">${E(h.n)}</button>` : ''}<div class="g2">${M.lists.map((l) => `<button class="btn" data-a="to" data-i="${E(i)}" data-v="${E(l.i)}">${E(l.n)}</button>`).join('')}</div><button class="btn" style="margin-top:10px" data-a="sheet" data-v="newlist" data-i="${E(i)}">新しいリスト</button>`];

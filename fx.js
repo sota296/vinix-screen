@@ -42,7 +42,18 @@ window.Fx = (() => {
   /* 9秒以内に続けて片づけると、散る粒がふえる（言葉や音は出さない。本人の希望） */
   let run = 0, last = 0, dragging = false;
 
-  return {
+  /** えらんでいる月の札を、見えるところへ */
+  const mons = () => { const e = document.querySelector('#sheet .ms [aria-pressed=true]'); if (e) e.parentNode.scrollLeft = e.offsetLeft - e.parentNode.offsetLeft - 60; };
+  const months = (sheet, go) => {
+    /* カレンダーは、横に払うと前後の月へ。指についてきて、足りなければ戻る。 */
+    let cx = null; sheet.addEventListener('touchstart', (e) => { const g = e.target.closest('.dg'); cx = g && e.touches.length === 1 ? { g, x: e.touches[0].clientX, y: e.touches[0].clientY, d: 0, on: false } : null; }, { passive: true });
+    sheet.addEventListener('touchmove', (e) => {
+      if (!cx) return; const q = e.touches[0], dx = q.clientX - cx.x; if (!cx.on) { if (Math.abs(q.clientY - cx.y) > 10 && Math.abs(q.clientY - cx.y) > Math.abs(dx)) { cx = null; return; } if (Math.abs(dx) < 8) return; cx.on = true; }
+      if (e.cancelable) e.preventDefault(); const m = sheet.querySelector('.ms [aria-pressed=true]'), to = dx < 0 ? m?.nextElementSibling : m?.previousElementSibling; cx.to = to?.matches('button') ? to : null; cx.d = cx.to ? dx : dx / 4; cx.g.style.transform = `translateX(${cx.d}px)`; cx.g.style.opacity = 1 - Math.min(Math.abs(cx.d) / 500, .5);
+    }, { passive: false });
+    for (const n of ['touchend', 'touchcancel']) sheet.addEventListener(n, () => { const c = cx; cx = null; if (!c?.on) return; if (n === 'touchend' && c.to && Math.abs(c.d) > 44) return go(c.to.dataset.v); Fx.settle(c.g); });
+  };
+  return { mons, months,
     buzz,
     /** 片づけた回数を続きで数える */
     win() { const t = performance.now(); run = t - last < 9000 ? run + 1 : 1; last = t; return run; },
