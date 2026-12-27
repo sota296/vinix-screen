@@ -457,43 +457,44 @@ window.Stats = (() => {
     okT = setTimeout(() => o.classList.remove('on'), 2400);
   };
   /** 朝の出迎え：その日はじめて開いたときだけ（URL指定の用事画面では出さない）。触って閉じるまで、読み直しても出す。 */
-  const greet = (u0, goal) => {
+  const greet = (u0, goal, wait) => {
     const t = View.M.T, lastOpen = Net.read('lastOpen', ''), open = Net.read('greetOpen', '') === t;
     if (Net.read('greet', '') === t || (u0 && !open) || goal.place || goal.add || goal.guide || (goal.tab && goal.tab !== '今日')) { Net.write('lastOpen', t); return; }
     Net.write('greetOpen', t);
-    const n = View.streak().n;
-    const say = lastOpen && View.diff(lastOpen) <= -3 ? '久しぶりモ〜〜' : MILESTONES.has(n) ? `${n}日連続モ〜〜！` : '';
-    const hi = document.createElement('button');
-    hi.id = 'hi'; hi.setAttribute('aria-label', `${n}日連続。閉じる`);
-    hi.innerHTML = `<span class="n"><svg class="f" aria-hidden="true"><use href="#i-fire2"/></svg><strong>${n}</strong><span class="d">日連続</span>${say ? `<span class="say-hi">${E(say)}</span>` : ''}</span><span class="c">${View.vx('wave')}</span>`;
-    $('#phone').append(hi);
-    hi.onclick = () => {
-      Net.write('greet', t); Net.write('greetOpen', null); Net.write('lastOpen', t);
-      const rBtn = $('#r'), fEl = $('#r .f'), slow = matchMedia('(prefers-reduced-motion:reduce)').matches;
-      if (!rBtn || !fEl || slow) { hi.remove(); return; }
-      const to = rBtn.getBoundingClientRect(), f = fEl.getBoundingClientRect(), o = { duration: 420, easing: 'cubic-bezier(.5,0,.15,1)', fill: 'forwards' };
-      const fly = (el0, x, y, h) => { el0.style.animation = 'none'; const a = el0.getBoundingClientRect(); return el0.animate({ transform: ['none', `translate(${x - a.x - a.width / 2}px,${y - a.y - a.height / 2}px) scale(${h / (a.height || 1)})`] }, o); };
-      rBtn.style.opacity = 0; hi.classList.add('bye');
-      fly(hi.querySelector('.f'), f.x + f.width / 2, f.y + f.height / 2, f.height);
-      fly(hi.querySelector('strong'), f.right + 3 + Math.max(0, to.right - 8 - f.right - 3) / 2, to.y + to.height / 2, 20).finished.then(() => {
-        rBtn.style.opacity = ''; hi.remove();
-        rBtn.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.15)' }, { transform: 'scale(1)' }], { duration: 220, easing: 'ease-out' });
-      }, () => { rBtn.style.opacity = ''; hi.remove(); });
+    const hi = document.createElement('button'); hi.id = 'hi'; $('#phone').append(hi);
+    const show = () => {
+      if (hi.onclick) return; hi.removeAttribute?.('aria-hidden');
+      const n = View.streak().n, say = lastOpen && View.diff(lastOpen) <= -3 ? '久しぶりモ〜〜' : MILESTONES.has(n) ? `${n}日連続モ〜〜！` : '';
+      hi.setAttribute('aria-label', `${n}日連続。閉じる`);
+      hi.innerHTML = `<span class="n"><svg class="f" aria-hidden="true"><use href="#i-fire2"/></svg><strong>${n}</strong><span class="d">日連続</span>${say ? `<span class="say-hi">${E(say)}</span>` : ''}</span><span class="c">${View.vx('wave')}</span>`;
+      hi.onclick = () => {
+        Net.write('greet', t); Net.write('greetOpen', null); Net.write('lastOpen', t);
+        const rBtn = $('#r'), fEl = $('#r .f'), slow = matchMedia('(prefers-reduced-motion:reduce)').matches;
+        if (!rBtn || !fEl || slow) { hi.remove(); return; }
+        const to = rBtn.getBoundingClientRect(), f = fEl.getBoundingClientRect(), o = { duration: 420, easing: 'cubic-bezier(.5,0,.15,1)', fill: 'forwards' };
+        const fly = (el0, x, y, h) => { el0.style.animation = 'none'; const a = el0.getBoundingClientRect(); return el0.animate({ transform: ['none', `translate(${x - a.x - a.width / 2}px,${y - a.y - a.height / 2}px) scale(${h / (a.height || 1)})`] }, o); };
+        rBtn.style.opacity = 0; hi.classList.add('bye');
+        fly(hi.querySelector('.f'), f.x + f.width / 2, f.y + f.height / 2, f.height);
+        fly(hi.querySelector('strong'), f.right + 3 + Math.max(0, to.right - 8 - f.right - 3) / 2, to.y + to.height / 2, 20).finished.then(() => {
+          rBtn.style.opacity = ''; hi.remove();
+          rBtn.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.15)' }, { transform: 'scale(1)' }], { duration: 220, easing: 'ease-out' });
+        }, () => { rBtn.style.opacity = ''; hi.remove(); });
+      };
     };
+    if (!wait) return show();
+    hi.setAttribute('aria-hidden', 'true');
+    const id = setTimeout(show, 2000), done = () => { clearTimeout(id); show(); };
+    Promise.resolve(wait).then(done, done);
   };
 
   return {
-    open() { wire(); setOpen(true); },
-    close() { if (isOpen) setOpen(false); },
-    isOpen: () => isOpen,
+    open() { wire(); setOpen(true); }, close() { if (isOpen) setOpen(false); }, isOpen: () => isOpen,
     dirty() { dayCache = {}; monthCache = {}; ytdCache = {}; fetchedRanges = []; fetchedMonths = false; },
-    cheer,
-    greet,
+    cheer, greet, isMilestone: (n) => MILESTONES.has(n),
     refreshGreet() {
       const hi = $('#hi'); if (!hi || hi.classList.contains('bye')) return;
       const n = View.streak().n, s = hi.querySelector('strong');
       if (s && s.textContent !== String(n)) { s.textContent = n; hi.setAttribute('aria-label', `${n}日連続。閉じる`); }
-    },
-    isMilestone: (n) => MILESTONES.has(n)
+    }
   };
 })();
