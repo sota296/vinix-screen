@@ -456,11 +456,11 @@ window.Stats = (() => {
     requestAnimationFrame(() => o.classList.add('on'));
     okT = setTimeout(() => o.classList.remove('on'), 2400);
   };
-  /** 朝の出迎え：その日はじめて開いたときだけ（URL指定の用事画面では出さない）。読みこみを待たせない。 */
+  /** 朝の出迎え：その日はじめて開いたときだけ（URL指定の用事画面では出さない）。触って閉じるまで、読み直しても出す。 */
   const greet = (u0, goal) => {
-    const lastOpen = Net.read('lastOpen', '');
-    Net.write('lastOpen', View.M.T);
-    if (Net.read('greet', '') === View.M.T || u0 || goal.place || goal.add || goal.guide || (goal.tab && goal.tab !== '今日')) return;
+    const t = View.M.T, lastOpen = Net.read('lastOpen', ''), open = Net.read('greetOpen', '') === t;
+    if (Net.read('greet', '') === t || (u0 && !open) || goal.place || goal.add || goal.guide || (goal.tab && goal.tab !== '今日')) { Net.write('lastOpen', t); return; }
+    Net.write('greetOpen', t);
     const n = View.streak().n;
     const say = lastOpen && View.diff(lastOpen) <= -3 ? '久しぶりモ〜〜' : MILESTONES.has(n) ? `${n}日連続モ〜〜！` : '';
     const hi = document.createElement('button');
@@ -468,7 +468,7 @@ window.Stats = (() => {
     hi.innerHTML = `<span class="n"><svg class="f" aria-hidden="true"><use href="#i-fire2"/></svg><strong>${n}</strong><span class="d">日連続</span>${say ? `<span class="say-hi">${E(say)}</span>` : ''}</span><span class="c">${View.vx('wave')}</span>`;
     $('#phone').append(hi);
     hi.onclick = () => {
-      Net.write('greet', View.M.T);
+      Net.write('greet', t); Net.write('greetOpen', null); Net.write('lastOpen', t);
       const rBtn = $('#r'), fEl = $('#r .f'), slow = matchMedia('(prefers-reduced-motion:reduce)').matches;
       if (!rBtn || !fEl || slow) { hi.remove(); return; }
       const to = rBtn.getBoundingClientRect(), f = fEl.getBoundingClientRect(), o = { duration: 420, easing: 'cubic-bezier(.5,0,.15,1)', fill: 'forwards' };
