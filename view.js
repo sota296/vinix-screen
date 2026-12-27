@@ -5,7 +5,7 @@ window.View = (() => {
   /* 日付は、どこにいても日本の日付で数える */
   const jst = (ms) => new Date(ms + 324e5), iso = (d) => d.toISOString().slice(0, 10);
   const dayOf = (ms) => iso(jst(ms)), hm = (ms) => { const d = jst(ms); return d.getUTCHours() + ':' + pad(d.getUTCMinutes()); };
-  const M = { span: '今日', T: dayOf(Date.now()), items: [], evs: [], lists: [], ask: false, hist: [], tab: '今日', tidy: 'Inbox', list: null, skip: [], sel: null, mode: 'one', all: false, sh: null, drafts: {}, offline: false, loading: true, at: 0, days: [], peak: 0, open: new Set(), tells: [], ti: 0, back: [], front: null, waiting: 0, stop: '' };
+  const M = { span: '今日', T: dayOf(Date.now()), items: [], evs: [], lists: [], ask: false, hist: [], tab: '今日', tidy: 'Inbox', list: null, skip: [], sel: null, mode: 'one', all: false, sh: null, drafts: {}, offline: false, loading: true, at: 0, days: [], streak: null, peak: 0, open: new Set(), tells: [], ti: 0, back: [], front: null, waiting: 0, stop: '' };
   const num = (s) => Date.parse(s + 'T00:00:00Z'), diff = (s) => Math.round((num(s) - num(M.T)) / 864e5), day = (n) => iso(new Date(num(M.T) + n * 864e5));
   const md = (s) => { const d = new Date(num(s)); return `${d.getUTCMonth() + 1}/${d.getUTCDate()}(${'日月火水木金土'[d.getUTCDay()]})`; };
   const dn = (s) => ({ 0: '今日', 1: '明日' }[diff(s)] ?? md(s));
@@ -67,10 +67,27 @@ window.View = (() => {
   setTimeout(() => { for (const k in VX) new Image().src = pic(k); }); // 出す時に、遅れて現れないように
   const none = (t, mood) => `<div class="card none${mood ? ' perch' : ''}">${mood ? vx(mood) : ''}<p>${t}</p></div>`;
   const gauge = (done, all, say) => `<div class="gauge" role="progressbar" aria-label="${say}" aria-valuemax="${all}" aria-valuenow="${done}"><b style="width:${done ? Math.max(done / all * 100, 4) : 0}%"></b></div>`;
-  /** れんぞく記録。1日に1つでも終わらせた日を数える。今日がまだなら、きのうまでの数。 */
-  const streak = () => { const on = M.days.includes(M.T); let n = 0, k = on ? 0 : -1; while (M.days.includes(day(k))) { n++; k--; } return { on, n }; };
-  /* 右上：押しまちがいを戻す（どのタブからでも）と、そのほか */
-  const tools = (more, end = '') => `<div class="tools">${M.hist.length || M.redo ? `<button class="x" data-a="sheet" data-v="hist" aria-label="さっきの操作を戻す">${ic('undo')}</button>` : ''}${more && M.days.length && M.tab === '今日' ? `<button class="fire${streak().on ? ' on' : ''}" data-a="sheet" data-v="streak" aria-label="${streak().n}日れんぞく">${ic('fire')}${streak().n}</button>` : ''}${more ? `<button class="x" data-a="sheet" data-v="more" aria-label="そのほか">${ic('dots')}</button>` : ''}${end}</div>`;
+  /** 連続日数。サーバーの Google タスク完了日から数え、記録開始日より前は端末の days でつなぐ。 */
+  const streak = () => {
+    if (M.streak) {
+      const on = M.at && dayOf(M.at) === M.T ? fin().length > 0 : !!M.streak.on;
+      let past = M.streak.past || 0;
+      if (M.streak.reachesStart && M.streak.since && M.days.length) {
+        let k = diff(M.streak.since) - 1;
+        while (M.days.includes(day(k))) { past++; k--; }
+      }
+      return { on, n: on ? past + 1 : past };
+    }
+    const on = M.days.includes(M.T); let n = 0, k = on ? 0 : -1; while (M.days.includes(day(k))) { n++; k--; } return { on, n };
+  };
+  /* 右上：戻す・炎と連続日数・今日の進みの輪・そのほか */
+  const tools = (more, end = '') => {
+    const isToday = more && M.tab === '今日';
+    const st = isToday ? streak() : null;
+    const sc = isToday ? score() : null;
+    const dash = sc && sc.all ? 100 - sc.done / sc.all * 100 : 100;
+    return `<div class="tools">${M.hist.length || M.redo ? `<button class="x" data-a="sheet" data-v="hist" aria-label="さっきの操作を戻す">${ic('undo')}</button>` : ''}${isToday ? `<button class="fi${st.on ? ' on' : ''}" id="r" data-a="stats" aria-label="${st.n}日連続。記録を開く"><svg class="f" aria-hidden="true"><use href="#i-fire2"/></svg>${st.n}</button><button class="ring" id="r2" data-a="stats" aria-label="今日の進み。記録を開く"><svg viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="14"/><circle id="arc" cx="18" cy="18" r="14" pathLength="100" stroke-dasharray="100" stroke-dashoffset="${dash}" style="opacity:${sc.done ? 1 : 0}"/></svg></button>` : ''}${more ? `<button class="x" data-a="sheet" data-v="more" aria-label="そのほか">${ic('dots')}</button>` : ''}${end}</div>`;
+  };
   const top = (t, p, say, more, end) => `${banner()}<div class="top"><div>${p ? `<p>${p}</p>` : ''}<h1>${t}</h1>${say ? `<p class="say">${say}</p>` : ''}</div>${tools(more, end)}</div>`;
   const past = (x) => x.z <= Date.now();
   /** 予定＝ミニマムなタイムライン。1件＝短い線1本、移動は向かう予定のすぐ上に独立した行。 */
@@ -129,11 +146,10 @@ window.View = (() => {
 
   const V = {
     今日() {
-      const ev = M.evs, { left, done, all } = score();
+      const ev = M.evs, { done } = score();
       const seg = `<div class="sw" style="--at:${M.span === '今日' ? 0 : 1}"><b></b>${['今日', 'これから'].map((k) => `<button data-a="span" data-v="${k}" aria-pressed="${k === M.span}">${k}</button>`).join('')}</div>`;
-      const date = `${+M.T.slice(5, 7)}月${+M.T.slice(8)}日(${'日月火水木金土'[new Date(num(M.T)).getUTCDay()]})`, blank = M.loading && !M.at;
-      const prog = blank ? '' : gauge(done, all, `今日の進み。あと${left}つ`);
-      const head = top(date, '', '', 1) + prog + seg; // 線は日付の真下。どちらのタブでも同じものを出し、切り替えの場所を動かさない
+      const date = `${+M.T.slice(5, 7)}/${+M.T.slice(8)} <small>${'日月火水木金土'[new Date(num(M.T)).getUTCDay()]}</small>`, blank = M.loading && !M.at;
+      const head = top(date, '', '', 1) + seg;
       if (blank) return head + '<div class="card"><div class="sk" style="width:62%"></div><div class="sk" style="width:44%"></div><div class="sk" style="width:55%"></div></div>';
       if (M.span !== '今日') {
         const soon = G.soon(), when = (x) => [x.due, x.plan].filter((v) => v && v > M.T).sort()[0];
@@ -280,10 +296,6 @@ ${trip ? `<ul class="card" style="margin-top:20px">${[['行き', 'from'], ['帰�
       return `<li class="row p"><div class="b">${note(h.n || { i: 'undo', a: h.t }, [h.ms && hm(h.ms), n && `あとの${n}つも一緒に戻る`].filter(Boolean).join('・'))}${n ? `<button class="mini" data-a="undo" data-v="${k}" aria-expanded="${!!o}">${o ? '閉じる' : '戻す'}</button>` : hx(`<button class="mini" data-a="undo" data-v="${k}">戻す</button>`)}</div>${o ? `<div class="with"><p>同じものを、あとでも変えています。一緒に戻るのは：</p><ul>${c.slice(1).map((j) => `<li>${E(M.hist[j].t)}</li>`).join('')}</ul>${hx(`<button class="btn go" data-a="undo" data-v="${k}" data-f="all">${n + 1}つまとめて戻す</button>`)}</div>` : ''}</li>`;
     }).join('')}</ul>` : M.redo ? '' : '<p>戻すものはないモ〜〜</p>')],
     more: () => ['そのほか', `<ul class="card">${link('Google タスクを開く', '', 'gt', '')}${link('使い方', '', 'sheet', 'help')}</ul>`],
-    streak: () => {
-      const { on, n } = streak(), w = (new Date(num(M.T)).getUTCDay() + 6) % 7;
-      return ['', `<div class="fest"><p class="huge">${n}<small>日れんぞく</small></p>${vx(on ? 'joy' : 'rest')}<div class="week">${[...'月火水木金土日'].map((t, k) => { const d = day(k - w), y = M.days.includes(d); return `<span class="${y ? 'on' : ''}${d === M.T ? ' now' : ''}">${t}<i>${y ? ic('ok') : ''}</i></span>`; }).join('')}</div><p>${on ? 'また明日も会いたいモ〜〜' : n ? `今日1つ終わらせると、${n + 1}日だモ〜〜` : '1つ終わらせて、始めるモ〜〜'}</p></div>`];
-    },
     help: () => Guide.view()
   };
   return { note, memo, M, V, S, G, E, tells, ic, cnt, rest, TIDY, kindOf, chips, pickCal, gotRows, chain, hx, payText, kept, sub, row, score, DIR, vx, season, streak, fin, live, late, find, name, day, dayOf, hm, md, dn, diff, yen };
