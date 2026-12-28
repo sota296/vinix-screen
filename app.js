@@ -113,6 +113,51 @@
   };
   const UN = '<button data-a="undo" data-v="0">元に戻す</button>', ALL = '<button data-a="undo" data-v="0" data-f="g">まとめて戻す</button>';
 
+  /* キーボードが出たら、見えている所にぴったり合わせる。精算では低くなる分はシートを下げず、閉じる状態からは先に上げてページ飛びを防ぐ。 */
+  const vv = window.visualViewport, ph = $('#phone'); let tall = innerHeight, kbFloor = 0, kbPre = 0, kbT;
+  const kbMem = Net.read('kb', {});
+  const kbOri = () => (innerWidth < innerHeight ? 'p' : 'l');
+  const kbKind = (e) => (e?.id === 'amt' ? 'amt' : 'text');
+  const payInput = (e) => !!(M.sh && e && ['who', 'what', 'amt'].includes(e.id) && $('#sheet')?.contains(e));
+  const payTarget = (t) => { const el = t?.closest?.('input#who,input#what,input#amt,.yen label'); return el ? (el.tagName === 'INPUT' ? el : el.querySelector('#amt')) : null; };
+  const kbEst = (e) => {
+    tall = Math.max(tall, innerHeight);
+    const m = kbMem[kbOri()] || {}, k = kbKind(e), raw = m[k] || m[k === 'amt' ? 'text' : 'amt'] || Math.round(Math.min(340, Math.max(220, tall * 0.36)));
+    return Math.min(raw, Math.max(0, tall - 200));
+  };
+  const setGap = (px) => { const s = $('#sheet'); if (s) px > 0 ? s.style.setProperty('--kb-gap', px + 'px') : s.style.removeProperty('--kb-gap'); };
+  const resetKb = () => { clearTimeout(kbT); kbPre = kbFloor = 0; setGap(0); ph.classList.remove('kb'); ph.style.height = ph.style.top = ''; };
+  const preLift = (e) => {
+    if (!vv || vv.scale !== 1 || innerWidth >= 520 || !payInput(e)) return;
+    tall = Math.max(tall, innerHeight);
+    if (vv.height < tall - 80) return;
+    const lift = kbEst(e); if (!lift) return;
+    kbPre = kbFloor = lift;
+    ph.classList.add('kb'); ph.style.height = vv.height + 'px'; ph.style.top = (vv.offsetTop || 0) + 'px'; setGap(lift);
+    clearTimeout(kbT); kbT = setTimeout(() => { if (kbPre) { kbPre = kbFloor = 0; fit(); } }, 600);
+  };
+  const fit = () => {
+    if (!vv || vv.scale !== 1) return;
+    tall = Math.max(tall, innerHeight);
+    const ae = document.activeElement, openKb = innerWidth < 520 && vv.height < tall - 80 && /^(INPUT|TEXTAREA)$/.test(ae?.tagName);
+    if (openKb) { clearTimeout(kbT); kbPre = 0; }
+    const kb = openKb || (kbPre > 0 && innerWidth < 520 && payInput(ae));
+    ph.classList.toggle('kb', kb); ph.style.height = kb ? vv.height + 'px' : ''; ph.style.top = kb ? vv.offsetTop + 'px' : '';
+    if (!kb) { kbPre = kbFloor = 0; clearTimeout(kbT); setGap(0); return void (scrollY && scrollTo(0, 0)); }
+    if (payInput(ae)) {
+      const actual = Math.max(0, Math.round(tall - vv.height));
+      if (openKb && actual >= 80 && actual <= tall * 0.7) {
+        const o = kbOri(), k = kbKind(ae); kbMem[o] = kbMem[o] || {};
+        if (kbMem[o][k] !== actual) { kbMem[o][k] = actual; Net.write('kb', kbMem); }
+      }
+      kbFloor = Math.max(kbFloor, actual);
+      setGap(Math.max(0, kbFloor - actual));
+    } else { kbFloor = 0; setGap(0); }
+    const s = $('#sheet'); if (!s.contains(ae) || s.classList.contains('low')) return;
+    const r = ae.getBoundingClientRect(), q = s.getBoundingClientRect(), foot = s.querySelector('.foot')?.offsetHeight || 0, qb = s.clientHeight ? q.top + s.clientHeight : q.bottom;
+    if (r.top < q.top + 74) s.scrollTop += r.top - q.top - 74; else if (r.bottom > qb - foot - 12) s.scrollTop += r.bottom - qb + foot + 12;
+  };
+
   const drawSheet = (stay) => {
     const [t, b] = S[M.sh.n](M.sh.i ? find(M.sh.i.split(',')[0]) : undefined, M.sh.i || ''), s = $('#sheet');
     s.innerHTML = `<header><i class="grip"></i><h2 id="sh" tabindex="-1">${E(t)}</h2><button class="x" data-a="hide" aria-label="閉じる">${ic('x')}</button></header>${b}${b.includes('class="foot"') ? '' : '<div style="height:calc(24px + env(safe-area-inset-bottom,0px))"></div>'}`;
@@ -127,14 +172,14 @@
     const d = M.drafts.add, ok = (v) => v === 'inbox' || v === 'my' || M.lists.some((l) => l.i === v);
     M.sh = { n, i, k, text: d?.t || '', w: w || (M.tab === 'リスト' && M.list) || (ok(d?.w) ? d.w : 'inbox'), plan: d?.plan >= M.T ? d.plan : '', dl: d?.dl >= M.T ? d.dl : '', got: [], fix: null, pick: '', open: -1, f: x ? { ...x } : { dir: '', who: '', what: '', put: '', ...M.drafts.pay } };
     if (n === 'date' || n === 'ddate') { const o = i.includes(',') ? {} : x, dd = M.drafts['task' + i]?.due ?? o.due; M.sh.side = n === 'date' ? 'plan' : 'due'; M.sh.v0 = { plan: o.where === 'my' && o.plan >= M.T ? o.plan : '', due: dd >= M.T ? dd : '' }; M.sh.v = { ...M.sh.v0 }; }
-    clearTimeout(bye); $('#shade').classList.remove('bye'); $('#shade').hidden = false; for (const s of ['#view', '#tabs']) $(s).inert = true;
+    clearTimeout(bye); resetKb(); $('#shade').classList.remove('bye'); $('#shade').hidden = false; for (const s of ['#view', '#tabs']) $(s).inert = true;
     hush(); drawSheet(); Fx.mons(); $('#sheet').dataset.d = ''; $('#sheet').classList.remove('pick'); $('#sheet').classList.toggle('low', n === 'add'); if (n === 'add') words(); if ($('#amt')) form();
     /* ＋を押したら、そのまま書きはじめられるように、同時にキーボードを出す */
-    if (n === 'add' && !quiet) field()?.focus({ preventScroll: true }); keepUi();
+    if (n === 'add' && !quiet) { const f = field(); if (payInput(f)) preLift(f); f?.focus({ preventScroll: true }); } keepUi();
   };
   /** 知らせの［場所を決める］から来たとき、その予定の画面を開く。none：予定を読み終えても見つからないときに言うこと */
   const toPlace = async (none) => { const g = goal.place; if (!g || g.done) return; const x = await Net.marked(M.evs, g.e); if (g.done || (!x && !none)) return; g.done = 1; if (!x) return toast(none, '', 12000); if (M.sh) return; hush(); open(g.f ? `trip:${g.f}:${x.id}` : 'place', x.id); if (g.same && M.sh) { M.sh.same = 1; drawSheet(1); } };
-  const hide = (e) => { const got = M.sh?.got?.length, sd = $('#shade'); if (got && e !== false) said(); sd.classList.add('bye'); clearTimeout(bye); bye = setTimeout(() => { sd.hidden = true; $('#sheet').innerHTML = ''; }, 210); M.sh = null; keepUi(); for (const s of ['#view', '#tabs']) $(s).inert = false; if (back?.isConnected) back.focus?.({ preventScroll: true }); };
+  const hide = (e) => { const got = M.sh?.got?.length, sd = $('#shade'); if (got && e !== false) said(); M.sh = null; if ($('#sheet').contains(document.activeElement)) document.activeElement.blur?.(); resetKb(); sd.classList.add('bye'); clearTimeout(bye); bye = setTimeout(() => { sd.hidden = true; $('#sheet').innerHTML = ''; }, 210); keepUi(); for (const s of ['#view', '#tabs']) $(s).inert = false; if (back?.isConnected) back.focus?.({ preventScroll: true }); };
   /** いま書く欄 */
   const field = () => $(M.sh.w === 'pay' ? '#who' : '#ad');
   /** 続けてやったひとまとまりの件数 */
@@ -156,7 +201,7 @@
     if (html !== was || !ch.firstChild) { const x = ch.scrollLeft, k = ch.dataset.k; ch.innerHTML = was = html; ch.dataset.k = w + s.pick; ch.scrollLeft = k === ch.dataset.k ? x : 0; if (k !== ch.dataset.k) Fx.page(ch, 1); const on = !s.pick && ch.querySelector('[aria-pressed=true]:last-of-type'); if (on) ch.scrollLeft = 999; if (a.day && !s.pick) Fx.pop(ch.querySelector('[aria-pressed=true]')); }
     $('#fa').classList.toggle('fix', !!s.fix && !pay); $('#fp').classList.toggle('fix', !!s.fix && pay); $('#got').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.v === s.fix));
   };
-  const bad = (m, f) => { if ($('#er')) { $('#er').textContent = m; if (m && f) Fx.shake($('#er')); } if (f && $(f)) $(f).focus(); };
+  const bad = (m, f) => { if ($('#er')) { $('#er').textContent = m; if (m && f) Fx.shake($('#er')); } const el = f && $(f); if (el) { if (payInput(el)) preLift(el); el.focus({ preventScroll: true }); } };
 
   /** 精算：書いたことを覚えて、印を合わせる。ボタンの文は変えない。 */
   const form = () => {
@@ -202,19 +247,7 @@
     const q = $('#q').value.trim().toLowerCase(), a = q ? live().filter((x) => x.where !== 'pay' && x.t.toLowerCase().includes(q)) : [];
     $('#ls').hidden = !!q; $('#res').innerHTML = !q ? '' : a.length ? `<ul class="card">${a.map((x) => row(x, E(name(x.where)) + (sub(x) ? '、' + sub(x) : ''))).join('')}</ul>` : '<div class="card none">見つからないモ〜〜</div>';
   };
-  /* キーボードが出たら、見えている所にぴったり合わせる。iPhone はページごと上へずらすことがあるので、ずれた分も追いかける。 */
-  const vv = window.visualViewport, ph = $('#phone'); let tall = innerHeight;
-  const fit = () => {
-    if (!vv || vv.scale !== 1) return;
-    tall = Math.max(tall, innerHeight);
-    const kb = innerWidth < 520 && vv.height < tall - 80 && /^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName);
-    ph.classList.toggle('kb', kb); ph.style.height = kb ? vv.height + 'px' : ''; ph.style.top = kb ? vv.offsetTop + 'px' : '';
-    if (!kb) return void (scrollY && scrollTo(0, 0));
-    const s = $('#sheet'), e = document.activeElement; if (!s.contains(e) || s.classList.contains('low')) return;
-    const r = e.getBoundingClientRect(), q = s.getBoundingClientRect(), foot = s.querySelector('.foot')?.offsetHeight || 0;
-    if (r.top < q.top + 74) s.scrollTop += r.top - q.top - 74; else if (r.bottom > q.bottom - foot - 12) s.scrollTop += r.bottom - q.bottom + foot + 12;
-  };
-  vv?.addEventListener('resize', fit); vv?.addEventListener('scroll', fit); addEventListener('orientationchange', () => { tall = 0; });
+  vv?.addEventListener('resize', fit); vv?.addEventListener('scroll', fit); addEventListener('orientationchange', () => { tall = 0; resetKb(); });
   for (const n of ['focusin', 'focusout']) document.addEventListener(n, () => { setTimeout(fit, 60); setTimeout(fit, 400); });
   document.addEventListener('input', (e) => {
     if (e.target.id === 'q') return search(); const s = M.sh; if (!s) return;
@@ -245,9 +278,19 @@
 const writing = () => /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName) && $('#sheet').contains(document.activeElement), low = (t) => t.closest('#sheet.low') && !t.closest('input,textarea,label,[data-a=hide]');
   Fx.months($('#sheet'), (v) => A.mon(v));
   $('#sheet').addEventListener('mousedown', (e) => { if (low(e.target) && writing()) e.preventDefault(); });
-  /* iPhone では、ボタンに触れただけで書く欄から外れてキーボードが閉じる。指が離れたところで止めて、押したことだけを伝える。 */
-  let tp = null; $('#sheet').addEventListener('touchstart', (e) => { const q = e.touches[0]; tp = e.touches.length === 1 && low(e.target) && writing() ? { x: q.clientX, y: q.clientY, t: e.target } : null; }, { passive: true });
-  $('#sheet').addEventListener('touchend', (e) => { const p = tp, q = e.changedTouches[0]; tp = null; if (!p || !e.cancelable || Math.hypot(q.clientX - p.x, q.clientY - p.y) > 10) return; e.preventDefault(); const b = p.t.closest('button'); if (b && !b.disabled) b.click(); }, { passive: false });
+  /* iPhone では、ボタンに触れただけで書く欄から外れてキーボードが閉じる。指が離れたところで止めて、押したことだけを伝える。
+     精算の欄は、押したときに preventScroll で focus し（閉じていれば先にシートを上げる）、iOS のページ飛びを防ぐ。 */
+  let tp = null, pt = null;
+  $('#sheet').addEventListener('touchstart', (e) => {
+    const q = e.touches[0], inp = e.touches.length === 1 && vv && innerWidth < 520 ? payTarget(e.target) : null;
+    pt = inp && document.activeElement !== inp ? { x: q.clientX, y: q.clientY, inp } : null;
+    tp = e.touches.length === 1 && low(e.target) && writing() ? { x: q.clientX, y: q.clientY, t: e.target } : null;
+  }, { passive: true });
+  $('#sheet').addEventListener('touchend', (e) => {
+    const p = tp, f = pt, q = e.changedTouches[0]; tp = pt = null;
+    if (f && document.activeElement !== f.inp && e.cancelable && Math.hypot(q.clientX - f.x, q.clientY - f.y) <= 10) { e.preventDefault(); preLift(f.inp); f.inp.focus({ preventScroll: true }); return; }
+    if (!p || !e.cancelable || Math.hypot(q.clientX - p.x, q.clientY - p.y) > 10) return; e.preventDefault(); const b = p.t.closest('button'); if (b && !b.disabled) b.click();
+  }, { passive: false });
   const u0 = lastUi(); if (u0) { Object.assign(M, { tab: u0.tab, span: u0.span, tidy: u0.tidy, mode: u0.mode, list: u0.list }); if (M.list && !M.lists.some((l) => l.i === M.list)) M.list = null; } else if (goal.tab) M.tab = goal.tab;
   draw(1); if (!u0 && goal.add) open('add'); if (goal.guide) { Guide.go(goal.guide); open('help'); } if (goal.place) { toast({ i: 'pin', a: '場所の画面を開いています' }, '', 60000); toPlace(); }
   if (u0?.sh) open(u0.sh, '', '', 1); else if (!u0) Fx.stagger(document.querySelectorAll('#view .row'));
