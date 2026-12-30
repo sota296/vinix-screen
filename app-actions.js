@@ -2,8 +2,27 @@
 window.AppActions = (() => {
   const create = (ctx) => {
     const { M, G, E, ic, cnt, TIDY, kindOf, gotRows, chain, payText, score, DIR, streak, find, name, late, hm, md, dn, diff, yen } = View;
-    const { $, clone, keep, uid, PLACE, snap, load, draw, hush, toast, UN, ALL, drawSheet, reguide, open, hide, field, lot, many, addKeep, line, words, bad, form, fill, keepUi } = ctx;
-    let again = null, lock = 0, pos = {}, redo = null;
+    const { $, clone, keep, uid, PLACE, snap, load, applyLoad, loadEvents, enterPair, draw, hush, toast, UN, ALL, drawSheet, reguide, open, hide, field, lot, many, addKeep, line, words, bad, form, fill, keepUi } = ctx;
+    let again = null, lock = 0, pos = {}, redo = null, codeTimer = 0, pairing = false;
+    const SERVER_ERR = new Set(['auth', 'busy', 'stopped', 'bad', 'error']);
+    const stopCode = () => { clearTimeout(codeTimer); codeTimer = 0; };
+    const startCode = (s) => {
+      stopCode();
+      const tick = () => {
+        if (M.sh !== s || !s.code) return stopCode();
+        const left = Math.max(0, Math.ceil((s.code.exp - Date.now()) / 1000));
+        if (!left) { s.code = null; s.copied = false; stopCode(); return drawSheet(1); }
+        const el = $('#codeLeft'); if (el) el.textContent = `あと ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+        codeTimer = setTimeout(tick, 1000);
+      };
+      codeTimer = setTimeout(tick, 1000);
+    };
+    const copyText = async (t) => {
+      try { await navigator.clipboard.writeText(t); return true; } catch {
+        const a = document.createElement('textarea'); a.value = t; a.style.cssText = 'position:fixed;top:0;opacity:0'; document.body.append(a); a.select();
+        let ok = false; try { ok = document.execCommand('copy'); } catch { /* 下で知らせる */ } a.remove(); return ok;
+      }
+    };
 
     /* ---- 変える ---- */
     const st = (x) => (!x ? { deleted: true } : { deleted: false, list: x.where, title: x.t, due: x.plan || '', deadline: x.due || '', done: !!x.done, ...(x.where === 'pay' ? { what: x.what || '' } : {}) });
@@ -112,7 +131,7 @@ window.AppActions = (() => {
     async function place(x, body, said) {
       if (stopped()) return;
       const s = M.sh, bs = [...$('#sheet').querySelectorAll('button:not(.x)')]; bs.forEach((b) => { b.disabled = true; }); bad('調べているモ〜〜');
-      let r; try { r = await Net.ask({ op: 'place', e: x.id, ...body }); } catch (e) { r = { status: 'failed' }; }
+      let r; try { r = await Net.ask({ op: 'place', e: x.id, ...body }); } catch (e) { if (e && e.message === 'stale') return; r = { status: 'failed' }; }
       const here = M.sh === s; if (here) { bs.forEach((b) => { b.disabled = false; }); bad(''); }
       if (r.status === 'saved') {
         keep('place' + x.id); if (here) hide();
@@ -174,7 +193,7 @@ window.AppActions = (() => {
       },
       who(v) { M.open.has(v) ? M.open.delete(v) : M.open.add(v); draw(); },
       async copy(v, e) {
-        const t = payText(v); let done = false; try { await navigator.clipboard.writeText(t); done = true; } catch { const a = document.createElement('textarea'); a.value = t; a.style.cssText = 'position:fixed;top:0;opacity:0'; document.body.append(a); a.select(); try { done = document.execCommand('copy'); } catch { /* 下で知らせる */ } a.remove(); }
+        const done = await copyText(payText(v));
         if (done && e) { const i = e.querySelector('svg'); if (i) { const o = e.innerHTML; e.innerHTML = ic('ok'); Fx.pop(e.firstChild); setTimeout(() => { if (e.isConnected) e.innerHTML = o; }, 1500); } Fx.buzz(10); }
         toast(done ? { i: 'copy', a: 'コピーした', t: `${v}の一覧` } : 'コピーできなかったモ〜〜', '', 3000);
       },
@@ -236,10 +255,82 @@ window.AppActions = (() => {
       trip(v, e) { const x = find(e.dataset.i), f = M.sh.k, said = () => `${f === 'from' ? '行き' : '帰り'}を変えた`; if (!x) return hide(); if (v) return place(x, { f, k: v }, said); const t = $('#pl').value.trim(); t ? place(x, { f, text: t }, said) : bad('場所の名前を書いてモ〜〜', '#pl'); },
       opt(v, e) { const s = M.sh, x = find(e.dataset.i); if (x && s.body) place(x, { ...s.body, i: v }, s.said); },
       gt() { const url = 'https://tasks.google.com/'; window.liff?.isInClient?.() ? window.liff.openWindow({ url, external: true }) : window.open(url, '_blank', 'noopener'); },
+      installUrl() {
+        const url = Net.installUrl?.(); if (!url) return bad('開けませんでした');
+        M.inst = true; Net.write('inst', 1);
+        if (M.sh?.n === 'home') drawSheet(1);
+        window.liff?.isInClient?.() ? window.liff.openWindow({ url, external: true }) : window.open(url, '_blank', 'noopener');
+      },
+      async code(v, e) {
+        if (stopped()) return;
+        const s = M.sh; if (e) e.disabled = true; bad('');
+        try {
+          const r = await Net.ask({ op: 'code' });
+          if (M.sh !== s) return;
+          s.code = { code: r.code, exp: r.exp }; s.copied = false; s.ask = 0; drawSheet(1); startCode(s);
+        } catch (er) {
+          if (er && er.message === 'stale') return;
+          if (M.sh === s) { if (e) e.disabled = false; bad(SERVER_ERR.has(er.message) ? '出せませんでした' : 'つながりません'); }
+        }
+      },
+      async copyCode() {
+        const s = M.sh, c = s?.code?.code; if (!c) return;
+        const done = await copyText(c);
+        if (done) {
+          Fx.buzz(10);
+          if (M.sh === s) { s.copied = true; drawSheet(1); }
+        } else toast('コピーできなかったモ〜〜', '', 3000);
+      },
+      unpairAllAsk(v) { if (!M.sh) return; M.sh.ask = v === '1' ? 1 : 0; drawSheet(1); },
+      async unpairAll(v, e) {
+        if (stopped()) return;
+        const s = M.sh; if (e) e.disabled = true; bad('');
+        try {
+          const r = await Net.ask({ op: 'unpairAll' });
+          if (!r || r.ok !== true) throw new Error((r && r.e) || 'error');
+          stopCode();
+          if (M.sh === s) { s.code = null; s.ask = 0; hide(); }
+          toast({ i: 'ok', a: 'すべての接続を切った' }, '', 4000);
+        } catch (er) {
+          if (er && er.message === 'stale') return;
+          if (M.sh === s) { if (e) e.disabled = false; bad(SERVER_ERR.has(er.message) ? '切れませんでした' : 'つながりません'); }
+        }
+      },
+      async unpair(v, e) {
+        const s = M.sh; if (e) e.disabled = true; bad('');
+        try {
+          await Net.unpair();
+          enterPair();
+        } catch (er) {
+          if (er && er.message === 'stale') return;
+          if (M.sh === s) { if (e) e.disabled = false; bad('つながりません'); }
+        }
+      },
+      async pair(v, e) {
+        if (pairing) return;
+        const inp = $('#code'), raw = (inp?.value || '').normalize('NFKC').replace(/\s+/g, '');
+        if (!/^\d{8}$/.test(raw)) return bad('入れません', '#code');
+        const btn = e || $('[data-a=pair]'); if (btn) btn.disabled = true; bad('');
+        pairing = true;
+        try {
+          const r = await Net.pair(raw);
+          if (inp) inp.value = '';
+          M.pair = false;
+          if (Array.isArray(r.items)) { applyLoad(r); snap(); draw(1); loadEvents(); }
+          else { draw(1); load(); }
+        } catch (er) {
+          if (!M.pair) return;
+          if (btn) { const ok = /^\d{8}$/.test(($('#code')?.value || '').normalize('NFKC').replace(/\s+/g, '')); btn.disabled = !ok; btn.classList?.toggle?.('go', ok); }
+          bad(SERVER_ERR.has(er.message) ? '入れません' : 'つながりません', '#code');
+        } finally {
+          pairing = false;
+        }
+      },
       online() { M.offline = false; M.stop = ''; load(); }
     };
 
-    return { A, settle, lock: () => lock, redo: () => redo, setRedo: (v) => { redo = v; } };
+    const wipe = () => { again = null; redo = null; };
+    return { A, settle, stopCode, wipe, lock: () => lock, redo: () => redo, setRedo: (v) => { redo = v; } };
   };
   return { create };
 })();

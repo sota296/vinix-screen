@@ -5,7 +5,7 @@ window.View = (() => {
   /* 日付は、どこにいても日本の日付で数える */
   const jst = (ms) => new Date(ms + 324e5), iso = (d) => d.toISOString().slice(0, 10);
   const dayOf = (ms) => iso(jst(ms)), hm = (ms) => { const d = jst(ms); return d.getUTCHours() + ':' + pad(d.getUTCMinutes()); };
-  const M = { span: '今日', T: dayOf(Date.now()), items: [], evs: [], lists: [], ask: false, hist: [], tab: '今日', tidy: 'Inbox', list: null, skip: [], sel: null, mode: 'one', all: false, sh: null, drafts: {}, offline: false, loading: true, at: 0, days: [], streak: null, peak: 0, open: new Set(), tells: [], ti: 0, back: [], front: null, waiting: 0, stop: '' };
+  const M = { span: '今日', T: dayOf(Date.now()), items: [], evs: [], lists: [], ask: false, hist: [], tab: '今日', tidy: 'Inbox', list: null, skip: [], sel: null, mode: 'one', all: false, sh: null, drafts: {}, offline: false, loading: true, at: 0, days: [], streak: null, peak: 0, open: new Set(), tells: [], ti: 0, back: [], front: null, waiting: 0, stop: '', app: false, pair: false, install: false, inst: false };
   const num = (s) => Date.parse(s + 'T00:00:00Z'), diff = (s) => Math.round((num(s) - num(M.T)) / 864e5), day = (n) => iso(new Date(num(M.T) + n * 864e5));
   const md = (s) => { const d = new Date(num(s)); return `${d.getUTCMonth() + 1}/${d.getUTCDate()}(${'日月火水木金土'[d.getUTCDay()]})`; };
   const dn = (s) => ({ 0: '今日', 1: '明日' }[diff(s)] ?? md(s));
@@ -210,6 +210,14 @@ window.View = (() => {
       }).join('');
       return top('精算', '', '') + (a.some((x) => x.who) ? `<div class="money"><p class="net" aria-label="差し引き"><b class="${net > 0 ? 'in' : net < 0 ? 'out' : ''}">${net > 0 ? '+' : net < 0 ? '−' : ''}${yen(Math.abs(net))}</b></p></div>` : '') + (cards ? `<div class="card pps">${cards}</div>` : '') + sec('そのほか', '', rest.map((x) => li(x, x.t, '')).join('')) +
         (a.length ? '' : none('＋を押すと、記録できるモ〜〜', 'rest'));
+    },
+    pair() {
+      const slots = '<span class="code-g"><span class="code-ch cur"></span><span class="code-ch"></span><span class="code-ch"></span><span class="code-ch"></span></span><span class="code-g"><span class="code-ch"></span><span class="code-ch"></span><span class="code-ch"></span><span class="code-ch"></span></span>';
+      return `<div class="top"><div><h1>Makiba</h1></div></div><div class="pair"><label class="pair-lab" for="code">LINE の8桁</label><div class="code-box" id="codeBox"><input id="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="20"><div class="code-slots" aria-hidden="true">${slots}</div></div>${err}<button class="btn" data-a="pair" disabled>つなぐ</button></div>`;
+    },
+    install() {
+      if (M.stop) return `<div class="top"><div><h1>Makiba</h1></div></div><div class="card none"><p>${E(M.stop)}</p></div>`;
+      return `<div class="top"><div><h1>Makiba</h1></div></div><div class="inst"><div class="inst-step"><div class="inst-bar" aria-hidden="true">${ic('back')}${ic('r')}<span class="inst-ring">${ic('share')}</span>${ic('book')}${ic('tabs')}</div><span class="inst-cap">共有</span></div><span class="inst-arr" aria-hidden="true">${ic('down')}</span><div class="inst-clip inst-menu"><div class="inst-ghost" aria-hidden="true"><i></i><b></b></div><div class="inst-row"><span>ホーム画面に追加</span>${ic('addbox')}</div><div class="inst-ghost" aria-hidden="true"><i></i><b></b></div></div><span class="inst-arr" aria-hidden="true">${ic('down')}</span><div class="inst-clip inst-set"><div class="inst-head"><span class="inst-add">追加</span></div><div class="inst-row"><span>Webアプリとして開く</span><span class="inst-sw" aria-hidden="true"><i></i></span><span class="sr">オン</span></div></div><span class="inst-arr" aria-hidden="true">${ic('down')}</span><div class="inst-app"><span class="inst-ico" aria-hidden="true">M</span><span class="inst-name">Makiba</span></div></div>`;
     }
   };
 
@@ -295,7 +303,16 @@ ${trip ? `<ul class="card" style="margin-top:20px">${[['行き', 'from'], ['帰�
       const c = chain(k), n = c.length - 1, o = M.sh.open === k && n;
       return `<li class="row p"><div class="b">${note(h.n || { i: 'undo', a: h.t }, [h.ms && hm(h.ms), n && `あとの${n}つも一緒に戻る`].filter(Boolean).join('・'))}${n ? `<button class="mini" data-a="undo" data-v="${k}" aria-expanded="${!!o}">${o ? '閉じる' : '戻す'}</button>` : hx(`<button class="mini" data-a="undo" data-v="${k}">戻す</button>`)}</div>${o ? `<div class="with"><p>同じものを、あとでも変えています。一緒に戻るのは：</p><ul>${c.slice(1).map((j) => `<li>${E(M.hist[j].t)}</li>`).join('')}</ul>${hx(`<button class="btn go" data-a="undo" data-v="${k}" data-f="all">${n + 1}つまとめて戻す</button>`)}</div>` : ''}</li>`;
     }).join('')}</ul>` : M.redo ? '' : '<p>戻すものはないモ〜〜</p>')],
-    more: () => ['そのほか', `<ul class="card">${link('Google タスクを開く', '', 'gt', '')}${link('使い方', '', 'sheet', 'help')}</ul>`],
+    more: () => ['そのほか', `<ul class="card">${link('Google タスクを開く', '', 'gt', '')}${M.app ? '' : link('ホーム画面に置く', '', 'sheet', 'home')}${link('使い方', '', 'sheet', 'help')}${M.app ? link('このアプリの接続を切る', '', 'sheet', 'unpair', 'red') : ''}</ul>`],
+    home() {
+      const s = M.sh, c = s.code, left = c ? Math.max(0, Math.ceil((c.exp - Date.now()) / 1000)) : 0;
+      const body = c && left
+        ? `<div class="pcode"><b>${E(c.code.slice(0, 4) + ' ' + c.code.slice(4))}</b><p class="meta ptime">${ic('clock')}<span id="codeLeft">あと ${Math.floor(left / 60)}:${pad(left % 60)}</span></p><button class="btn go" data-a="copyCode">${s.copied ? 'コピーしました' : 'コピー'}</button></div>`
+        : `<button class="btn${M.inst ? '' : ' go'}" data-a="installUrl">ブラウザーで開く</button><button class="btn${M.inst ? ' go' : ''}" data-a="code">数字を出す</button>`;
+      const cut = s.ask ? '<div class="g2" style="margin-top:10px"><button class="btn" data-a="unpairAllAsk" data-v="0">やめる</button><button class="btn del" data-a="unpairAll">すべて切る</button></div>' : '<button class="plain unp" data-a="unpairAllAsk" data-v="1">すべてのアプリの接続を切る</button>';
+      return ['ホーム画面に置く', `<div class="home-s">${body}${err}${cut}</div>`];
+    },
+    unpair: () => ['このアプリの接続を切る', `<div class="home-s">${err}<button class="btn del" data-a="unpair">接続を切る</button><button class="btn" data-a="hide">やめる</button></div>`],
     help: () => Guide.view()
   };
   return { note, memo, M, V, S, G, E, tells, ic, cnt, rest, TIDY, kindOf, chips, pickCal, gotRows, chain, hx, payText, kept, sub, row, score, DIR, vx, season, streak, fin, live, late, find, name, day, dayOf, hm, md, dn, diff, yen };
