@@ -5,7 +5,8 @@ window.View = (() => {
   /* 日付は、どこにいても日本の日付で数える */
   const jst = (ms) => new Date(ms + 324e5), iso = (d) => d.toISOString().slice(0, 10);
   const dayOf = (ms) => iso(jst(ms)), hm = (ms) => { const d = jst(ms); return d.getUTCHours() + ':' + pad(d.getUTCMinutes()); };
-  const M = { span: '今日', T: dayOf(Date.now()), items: [], evs: [], lists: [], ask: false, hist: [], tab: '今日', tidy: '遅延', tidyOpen: false, list: null, skip: [], sel: null, mode: 'one', all: false, sh: null, drafts: {}, offline: false, loading: true, at: 0, days: [], streak: null, peak: 0, open: new Set(), openLists: new Set(), tidySeen: [], peek: null, tells: [], ti: 0, back: [], front: null, waiting: 0, stop: '', app: false, pair: false, install: false, inst: false };
+  const atOf = (ms) => { const d = jst(ms); return `${iso(d)}T${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`; };
+  const M = { span: '今日', T: dayOf(Date.now()), items: [], evs: [], lists: [], ask: false, hist: [], tab: '今日', tidy: '遅延', tidyOpen: false, list: null, skip: [], sel: null, mode: 'one', all: false, sh: null, drafts: {}, offline: false, loading: true, at: 0, days: [], streak: null, peak: 0, open: new Set(), openLists: new Set(), pinOpen: false, tidySeen: [], peek: null, tells: [], ti: 0, back: [], front: null, waiting: 0, stop: '', app: false, pair: false, install: false, inst: false };
   const num = (s) => Date.parse(s + 'T00:00:00Z'), diff = (s) => Math.round((num(s) - num(M.T)) / 864e5), day = (n) => iso(new Date(num(M.T) + n * 864e5));
   const md = (s) => { const d = new Date(num(s)); return `${d.getUTCMonth() + 1}/${d.getUTCDate()}(${'日月火水木金土'[d.getUTCDay()]})`; };
   const dn = (s) => ({ 0: '今日', 1: '明日' }[diff(s)] ?? md(s));
@@ -37,7 +38,14 @@ window.View = (() => {
       const a = live().filter((x) => (x.where === 'my' || x.where === 'inbox') && !x.due && !x.plan && !x.bad);
       const base = a.filter((x) => !x.addedAt).reverse();
       const added = a.filter((x) => x.addedAt).sort(by((x) => x.addedAt));
-      return base.concat(added);
+      const key = (x) => (!x.at ? '' : x.at.length >= 16 ? x.at.slice(0, 16) : x.at.slice(0, 10) + 'T');
+      return base.concat(added).sort((p, q) => {
+        const kp = key(p), kq = key(q);
+        if (!kp && !kq) return 0;
+        if (!kp) return -1;
+        if (!kq) return 1;
+        return kp < kq ? -1 : kp > kq ? 1 : 0;
+      });
     },
     '遅延': () => my().filter((x) => late(x) && !(x.due && x.due <= M.T)).sort((a, b) => late(b)[0] - late(a)[0]),
     '期限切れ': () => my().filter((x) => x.due && x.due < M.T && !(x.plan && (x.plan > M.T || (x.plan === M.T && !late(x))))).sort(by((x) => x.due))
@@ -169,7 +177,21 @@ window.View = (() => {
       const blank = M.loading && !M.at, a = G['メモ'](), n = cnt(a);
       const head = top(`メモ${blank ? '' : `<span class="tidy-tot" aria-label="${n}件">${n}</span>`}`, '', '');
       if (blank) return head + '<div class="card"><div class="sk" style="width:62%"></div><div class="sk" style="width:44%"></div><div class="sk" style="width:55%"></div></div>';
-      return head + (a.length ? `<ul class="card">${a.map((x) => row(x, '')).join('')}</ul>` : none('メモはないモ〜〜', 'rest'));
+      if (!a.length) return head + none('メモはないモ〜〜', 'rest');
+      const memoDay = (d) => ({ 0: '今日', '-1': '昨日' }[diff(d)] ?? md(d));
+      const memoTm = (x) => (x.at && x.at.length >= 16 ? x.at.slice(11, 16) : '');
+      const memoRow = (x, inPin) => `<li class="row memo-row${x.done ? ' on' : ''}${x.pin ? ' pinned' : ''}" data-id="${E(x.id)}" data-memo="1">${chk(x, `${E(x.t)}を完了`)}<button class="b" data-a="sheet" data-v="task" data-i="${E(x.id)}"><span><span class="t">${E(x.t)}</span></span>${!inPin && x.pin ? `<span class="memo-pin" aria-label="固定済み">${ic('tack')}</span>` : ''}${memoTm(x) ? `<span class="memo-tm">${E(memoTm(x))}</span>` : ''}</button></li>`;
+      const pinned = a.filter((x) => x.pin && (!x.done || x.hold)), pinCnt = cnt(pinned);
+      const lead = pinned.find((x) => !x.done) || pinned[0];
+      const pinBar = pinned.length ? `<section class="pin-bar${M.pinOpen ? ' open' : ''}"><button class="pin-hd" data-a="pinOpen" aria-expanded="${!!M.pinOpen}"><span class="pin-ic" aria-hidden="true">${ic('tack')}</span><span class="pin-lead">${E(lead.t)}</span><span class="pin-cnt">${pinCnt}件</span>${ic('r')}</button>${M.pinOpen ? `<ul class="pin-list">${pinned.map((x) => memoRow(x, 1)).join('')}</ul>` : ''}</section>` : '';
+      const groups = [];
+      for (const x of a) {
+        const d = x.at ? x.at.slice(0, 10) : '';
+        if (!groups.length || groups.at(-1).d !== d) groups.push({ d, items: [x] });
+        else groups.at(-1).items.push(x);
+      }
+      const body = groups.map((g) => `${g.d ? `<div class="memo-day">${E(memoDay(g.d))}</div>` : ''}<ul class="card">${g.items.map((x) => memoRow(x, 0)).join('')}</ul>`).join('');
+      return head + pinBar + body;
     },
     今日() {
       const ev = M.evs, { done } = score();
@@ -392,5 +414,5 @@ ${trip ? `<ul class="card" style="margin-top:20px">${[['行き', 'from'], ['帰�
     return { head, body: b };
   };
 
-  return { note, memo, M, V, S, G, E, tells, ic, cnt, rest, dueBadge, TIDY, tidyParts, kindOf, chips, pickCal, recentWho, gotRows, chain, hx, payText, kept, sub, pastDays, row, score, DIR, vx, season, streak, fin, live, late, find, name, day, dayOf, hm, md, dn, diff, yen };
+  return { note, memo, M, V, S, G, E, tells, ic, cnt, rest, dueBadge, TIDY, tidyParts, kindOf, chips, pickCal, recentWho, gotRows, chain, hx, payText, kept, sub, pastDays, row, score, DIR, vx, season, streak, fin, live, late, find, name, day, dayOf, hm, atOf, md, dn, diff, yen };
 })();

@@ -12,6 +12,7 @@
     const x = { id, t: n.t, where: n.w };
     if (n.p) x.plan = n.p; if (n.d) x.due = n.d; if (n.h) x.time = n.h; if (n.s) x.late = n.s; if (n.g) x.hint = n.g;
     if (n.c) x.done = n.c; if (n.k) x.kl = 1; if (n.r) x.rep = 1; if (n.x) x.bad = 1;
+    if (n.m) x.at = n.m; if (n.f) x.pin = 1;
     if (n.w === 'pay') { x.what = n.n || ''; if (n.a) x.reg = n.a; if (n.y) Object.assign(x, n.y); }
     return x;
   };
@@ -67,7 +68,7 @@
   const wipeMemory = () => {
     M.items = []; M.evs = []; M.lists = []; M.hist = []; M.days = []; M.back = []; M.drafts = {};
     M.sel = null; M.list = null; M.at = 0; M.streak = null; M.redo = null; M.waiting = 0;
-    M.ask = false; M.tells = []; M.ti = 0; M.skip = []; M.open.clear(); M.openLists?.clear(); M.tidySeen = []; M.peek = null; M.tidyOpen = false; told = [];
+    M.ask = false; M.tells = []; M.ti = 0; M.skip = []; M.open.clear(); M.openLists?.clear(); M.pinOpen = false; M.tidySeen = []; M.peek = null; M.tidyOpen = false; told = [];
     Object.keys(saw).forEach((k) => delete saw[k]);
     ops.wipe();
   };
@@ -307,14 +308,22 @@
   /* 保存の答え。うまくいかなかったものは、Google の今の中身に合わせて、わけを伝える。 */
   const SAY = { has_children: '中に小さなタスクがあるので、ここでは動かせないモ〜〜', klms: 'K-LMS の課題なので、そこは変えられないモ〜〜', repeat: 'くり返しのタスクなので、Google タスクで変えてほしいモ〜〜', recurrence: 'くり返しのタスクなので、Google タスクで変えてほしいモ〜〜', assigned: 'ほかの場所から来たタスクなので、動かせないモ〜〜', nolist: '入れる先のリストが見つからないモ〜〜' };
   function result(out) {
-    const no = out.filter((o) => !['ok', 'same'].includes(o.r.s));
+    const pinNo = out.filter((o) => o.q.k === 'pin' && !['ok', 'same'].includes(o.r.s));
+    const no = out.filter((o) => o.q.k !== 'pin' && !['ok', 'same'].includes(o.r.s));
     out.forEach((o) => {
       if (o.list) { M.lists = M.lists.map((l) => (l.i === o.q.temp ? o.list : l)); M.items.forEach((x) => { if (x.where === o.q.temp) x.where = o.list.i; }); M.hist.forEach((h) => h.b.forEach((q) => { if (q[1]?.where === o.q.temp) q[1].where = o.list.i; })); if (M.list === o.q.temp) M.list = o.list.i; }
       if (!o.id || Net.pending(o.id)) return;
       const k = M.items.findIndex((x) => x.id === o.id);
-      if (o.r.n) { const x = fromServer(o.r.n, o.id); if (k >= 0) { if (M.items[k].hold && x.done) x.hold = true; if (M.items[k].addedAt) x.addedAt = M.items[k].addedAt; M.items[k] = x; } else M.items.push(x); } else if (k >= 0 && no.includes(o)) M.items.splice(k, 1);
+      if (o.q.k === 'pin') {
+        if (k >= 0 && !['ok', 'same'].includes(o.r.s)) { if (o.q.pin) delete M.items[k].pin; else M.items[k].pin = 1; }
+        return;
+      }
+      if (o.r.n) { const x = fromServer(o.r.n, o.id); if (k >= 0) { if (M.items[k].hold && x.done) x.hold = true; if (M.items[k].addedAt) x.addedAt = M.items[k].addedAt; if (!x.at && M.items[k].at) x.at = M.items[k].at; M.items[k] = x; } else M.items.push(x); } else if (k >= 0 && no.includes(o)) M.items.splice(k, 1);
     });
     M.offline = false; M.stop = '';
+    if (pinNo.length && !no.length && pinNo.some((o) => o.r.s !== 'unsupported')) {
+      toast('固定を保存できなかったモ〜〜', '', 6000);
+    }
     if (no.length) {
       const o = no[0], w = o.r.s, ids = no.map((x) => x.id), h = M.hist.find((x) => x.b.some((q) => ids.includes(q[0])));
       M.redo = null; if (h) M.hist = M.hist.filter((x) => !x.b.some((q) => ids.includes(q[0])));
@@ -398,6 +407,7 @@
   if ($('#tidy-body')) Fx.swipe($('#tidy-body'), (e) => [e.querySelector('[data-a=skip]'), e.querySelector('[data-a=plan][data-f=plan]')]);
   Fx.span($('#view'), () => (M.tab === '今日' && !M.sh && !M.tidyOpen && !M.pair && !M.install && !Stats.isOpen() && !$('#hi') ? M.span : ''), (v) => A.span(v));
   Fx.listBack?.($('#view'), () => M.tab === 'リスト' && !!M.list && !M.sh && !M.tidyOpen && !M.pair && !M.install && !Stats.isOpen() && !$('#hi'), () => A.list(''));
+  Fx.longPress?.($('#view'), '.memo-row[data-id]', (id) => { if (M.tab === 'メモ' && !M.sh && !M.tidyOpen && !M.pair && !M.install && !Stats.isOpen() && !$('#hi')) A.pin(id); });
   $('#view').addEventListener('scroll', (e) => { if (e.target.className === 'reel') { clearTimeout(gliding); gliding = setTimeout(rested, 110); } }, true);
   /* 書いている途中にボタンを押しても、キーボードを閉じない（画面が上下に動かないように） */
 const writing = () => /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName) && $('#sheet').contains(document.activeElement), low = (t) => t.closest('#sheet.low') && !t.closest('input,textarea,label,[data-a=hide]');

@@ -1,7 +1,7 @@
 /* 1枚画面の操作と変更（op・undo・各ボタンの動き）。app.js から呼ばれる。 */
 window.AppActions = (() => {
   const create = (ctx) => {
-    const { M, G, E, ic, cnt, TIDY, kindOf, gotRows, chain, payText, score, DIR, streak, find, name, late, hm, md, dn, diff, yen } = View;
+    const { M, G, E, ic, cnt, TIDY, kindOf, gotRows, chain, payText, score, DIR, streak, find, name, late, hm, atOf, md, dn, diff, yen } = View;
     const { $, clone, keep, uid, PLACE, snap, load, applyLoad, loadEvents, enterPair, draw, hush, toast, UN, ALL, drawSheet, reguide, open, hide, openTidySheet, closeTidySheet, field, lot, many, addKeep, line, words, bad, form, fill, keepUi } = ctx;
     let again = null, lock = 0, pos = {}, redo = null, codeTimer = 0, pairing = false, addSeq = 0;
     const SERVER_ERR = new Set(['auth', 'busy', 'stopped', 'bad', 'error']);
@@ -183,7 +183,17 @@ window.AppActions = (() => {
       tidyPeekEnd() { M.peek = null; draw(); },
       selall() { M.sel = new Set(G[M.tidy]().filter((x) => !x.done).map((x) => x.id)); draw(); },
       all() { M.all = true; draw(); }, mode() { settle(); M.mode = M.mode === 'one' ? 'list' : 'one'; M.sel = null; M.peek = null; draw(); }, select() { M.sel = M.sel ? null : new Set(); draw(); },
-      tick(v) { M.sel.has(v) ? M.sel.delete(v) : M.sel.add(v); draw(); }, bdone(v, e) { finish(e.dataset.i.split(',')); }, list(v) { settle(); M.list = v || null; draw(1); }, lsOpen(v) { M.openLists.has(v) ? M.openLists.delete(v) : M.openLists.add(v); draw(); },
+      tick(v) { M.sel.has(v) ? M.sel.delete(v) : M.sel.add(v); draw(); }, bdone(v, e) { finish(e.dataset.i.split(',')); }, list(v) { settle(); M.list = v || null; draw(1); }, lsOpen(v) { M.openLists.has(v) ? M.openLists.delete(v) : M.openLists.add(v); draw(); }, pinOpen() { M.pinOpen = !M.pinOpen; draw(); },
+      pin(v) {
+        const x = find(v); if (!x || x.done || x.bad) return;
+        if (stopped()) return;
+        const next = !x.pin;
+        if (next) x.pin = 1; else delete x.pin;
+        if (!M.items.some((y) => y.pin && !y.done)) M.pinOpen = false;
+        Net.push([{ k: 'pin', id: x.id, pin: next }]);
+        snap(); draw();
+        toast({ i: 'pin', a: next ? '固定した' : '固定を外した', t: x.t }, '', 2500);
+      },
       guide(v) { Guide.go(v); drawSheet(); }, sheet(v, e) { if (v === 'help') { Guide.go(''); Guide.load(reguide); } open(e.id === 'add' && M.tab === '精算' ? 'pay' : v, e.dataset.i, e.dataset.w); if (M.sh && e.dataset.y) M.sh.y = 1; }, hide, undo,
       lap() { const q = new Set(G[M.tidy]().map((x) => x.id)); M.skip = M.skip.filter((i) => !q.has(i)); M.front = null; M.peek = null; draw(); Fx.back('right'); },
       retry() { const h = redo; redo = null; if (!h) return; const c = h.c.filter(([id]) => find(id)); if (!c.length) return; op({ i: 'up', a: 'もう一度、保存', t: nm(c.map((q) => q[0])) }, c.map((q) => q[0]), () => c.forEach(([id, to]) => { const x = find(id); if (to.deleted) { M.items = M.items.filter((y) => y !== x); return; } if ('list' in to) x.where = to.list; if (to.title) x.t = to.title; if ('due' in to) { to.due ? x.plan = to.due : delete x.plan; } if ('deadline' in to) { to.deadline ? x.due = to.deadline : delete x.due; } if ('done' in to) { to.done ? x.done = hm(Date.now()) : delete x.done; } if ('what' in to) x.what = to.what; })); },
@@ -249,7 +259,7 @@ window.AppActions = (() => {
         const to = plan ? dn(plan) : dl ? `期限 ${dn(dl)}` : name(w), id = s.fix || uid();
         const put = () => { const x = find(id) || {}; Object.assign(x, { t: a.t, where: w }); plan ? x.plan = plan : delete x.plan; dl ? x.due = dl : delete x.due; return x; };
         const send = s.fix ? null : [{ k: 'add', op: uid(), to: w, due: plan, titles: [a.t], ids: [id] }, ...(dl ? [{ k: 'change', id, from: { deadline: '' }, to: { deadline: dl } }] : [])];
-        if (op({ i: plan || dl ? { d: plan || dl } : 'list', a: to, x: plan && dl ? `期限 ${dn(dl)}` : '', t: a.t }, s.fix ? [id] : [], () => { const x = put(); if (!s.fix) M.items.push(Object.assign(x, { id, addedAt: ++addSeq })); }, send, 'right', true)) entered(id, { t: a.t, w, plan, dl });
+        if (op({ i: plan || dl ? { d: plan || dl } : 'list', a: to, x: plan && dl ? `期限 ${dn(dl)}` : '', t: a.t }, s.fix ? [id] : [], () => { const x = put(); if (!s.fix) M.items.push(Object.assign(x, { id, addedAt: ++addSeq, ...(w === 'my' || w === 'inbox' ? { at: atOf(Date.now()) } : {}) })); }, send, 'right', true)) entered(id, { t: a.t, w, plan, dl });
       },
       un() { const e = $('#amt'); e.value = ''; form(); },
       dir(v, e) { M.sh.f.dir = v; form(); bad(''); Fx.pop(e.querySelector('i')); Fx.buzz(10); },

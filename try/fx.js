@@ -195,6 +195,42 @@ window.Fx = (() => {
     shake(el) { buzz(30); go(el, [0, -7, 6, -4, 2, 0].map((x) => ({ transform: `translateX(${x}px)` })), { duration: 320 }); },
     /** 棒が前の長さからのびる */
     bar(el, from) { go(el, [{ width: from }, { width: el.style.width }], { duration: 700, easing: 'cubic-bezier(.3,1.4,.5,1)' }); if (parseFloat(from) < parseFloat(el.style.width)) go(el.parentNode, [{ transform: 'none' }, { transform: 'scaleY(1.35)', offset: .3 }, { transform: 'none' }], { duration: 420 }); },
+    /** 長押し（約0.5秒）。指が動いたら取り消し、発火直後のタップやメニューを抑える。 */
+    longPress(root, selector, onHold, ms = 500) {
+      let st = null, timer = 0, eat = false, eatT = 0;
+      const cancel = () => { clearTimeout(timer); timer = 0; st = null; };
+      root.addEventListener('pointerdown', (e) => {
+        eat = false; clearTimeout(eatT);
+        if (!e.isPrimary || dragging || (e.pointerType === 'mouse' && e.button !== 0)) return;
+        if (e.target.closest?.('.chk,input,textarea')) return;
+        const el = e.target.closest?.(selector);
+        if (!el || !el.dataset?.id) return;
+        cancel();
+        st = { el, id: el.dataset.id, pid: e.pointerId, x0: e.clientX, y0: e.clientY, fired: false };
+        timer = setTimeout(() => {
+          const cur = st; timer = 0;
+          if (!cur || dragging) { st = null; return; }
+          cur.fired = true; eat = true; clearTimeout(eatT);
+          held?.classList.remove('dn'); held = null;
+          buzz(14);
+          onHold(cur.id, cur.el);
+        }, ms);
+      });
+      root.addEventListener('pointermove', (e) => {
+        if (!st || e.pointerId !== st.pid || st.fired) return;
+        if (Math.hypot(e.clientX - st.x0, e.clientY - st.y0) > 10) cancel();
+      });
+      root.addEventListener('scroll', () => { if (st && !st.fired) cancel(); }, true);
+      const end = (e) => {
+        if (!st || e.pointerId !== st.pid) return;
+        const fired = st.fired; cancel();
+        if (fired) { clearTimeout(eatT); eatT = setTimeout(() => { eat = false; }, 160); }
+      };
+      document.addEventListener('pointerup', end, true);
+      document.addEventListener('pointercancel', end, true);
+      root.addEventListener('click', (e) => { if (eat) { eat = false; clearTimeout(eatT); e.stopPropagation(); e.preventDefault(); } }, true);
+      root.addEventListener('contextmenu', (e) => { if (e.target.closest?.(selector)) e.preventDefault(); });
+    },
     /** リスト1つだけの画面から右へ払って一覧へ戻る */
     listBack(root, canBack, goBack) {
       let st = null, eat = false;
