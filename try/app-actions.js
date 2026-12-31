@@ -3,7 +3,7 @@ window.AppActions = (() => {
   const create = (ctx) => {
     const { M, G, E, ic, cnt, TIDY, kindOf, gotRows, chain, payText, score, DIR, streak, find, name, late, hm, md, dn, diff, yen } = View;
     const { $, clone, keep, uid, PLACE, snap, load, applyLoad, loadEvents, enterPair, draw, hush, toast, UN, ALL, drawSheet, reguide, open, hide, openTidySheet, closeTidySheet, field, lot, many, addKeep, line, words, bad, form, fill, keepUi } = ctx;
-    let again = null, lock = 0, pos = {}, redo = null, codeTimer = 0, pairing = false;
+    let again = null, lock = 0, pos = {}, redo = null, codeTimer = 0, pairing = false, addSeq = 0;
     const SERVER_ERR = new Set(['auth', 'busy', 'stopped', 'bad', 'error']);
     const stopCode = () => { clearTimeout(codeTimer); codeTimer = 0; };
     const startCode = (s) => {
@@ -74,7 +74,7 @@ window.AppActions = (() => {
       const z = now(all); Net.push(a.flatMap(([id, x], n) => change(id, x, z[n][1]))); Stats.dirty(); snap(); return { l, a, z };
     };
     const title = (x) => (x.where === 'pay' && x.who ? [x.who, x.what].filter(Boolean).join('　') : x.t);
-    const at = (x) => (x.where !== 'my' ? name(x.where) : x.plan ? dn(x.plan) : late(x) ? '遅延' : '日付なし');
+    const at = (x) => (x.where !== 'my' ? name(x.where) : x.plan ? dn(x.plan) : late(x) ? '遅延' : 'メモ');
     /** 戻した結果を、3つに分けて言う：何をした・どれを・どこからどこへ。ab は [戻す前, 戻した後] */
     const told2 = (ab, skip) => {
       const n = ab.length, [x, y] = ab[0] || [], t = skip ? skip.t : ab.map(([p, q]) => title(q || p)).join('、'), all = (f) => ab.every(([p, q]) => p && q && f(p) === f(x) && f(q) === f(y)) && f(x) !== f(y), arrow = (f) => `<s>${E(f(x))}</s><i>→</i><b>${E(f(y))}</b>`;
@@ -115,13 +115,13 @@ window.AppActions = (() => {
     const setPlan = (i, v, f = 'plan', wish) => {
       if (v && v < M.T) return bad('今日より前の日は選べないモ〜〜');
       const a = i.split(',').filter(find), d = v && (diff(v) < 2 ? dn(v) : md(v)); if (!a.length) return draw();
-      op({ i: v ? { d: v } : 'none', a: !v ? '日付なし' : f === 'due' ? `期限 ${d}` : d, t: nm(a) }, a, () => a.map(find).forEach((x) => { if (a.length === 1) take(x); if (wish) x.wish = 1; x.where = 'my'; if (v) x[f] = v; else delete x[f]; if (f === 'plan') delete x.late; delete x.done; delete x.hold; delete x.hint; }));
+      op({ i: v ? { d: v } : 'none', a: !v ? 'メモ' : f === 'due' ? `期限 ${d}` : d, t: nm(a) }, a, () => a.map(find).forEach((x) => { if (a.length === 1) take(x); if (wish) x.wish = 1; x.where = 'my'; if (v) x[f] = v; else delete x[f]; if (f === 'plan') delete x.late; delete x.done; delete x.hold; delete x.hint; }));
     };
     /** カレンダーで選んだ、やる日と期限をまとめて入れる。変えたほうだけを書きかえる */
     const setDays = (i, v, v0, wish) => {
       const a = i.split(',').filter(find), P = v.plan !== v0.plan, D = v.due !== v0.due, d = (k) => (diff(v[k]) < 2 ? dn(v[k]) : md(v[k])), n = nm(a); if (!a.length) return draw(); if (!D) return setPlan(i, v.plan, 'plan', wish);
       const end = v.due ? `期限 ${d('due')}` : '期限なし', on = P ? v.plan : v.due;
-      op({ i: on ? { d: on } : 'none', a: !P ? end : v.plan ? d('plan') : '日付なし', x: P ? end : '', t: nm(a) }, a, () => a.map(find).forEach((x) => { if (a.length === 1) take(x); if (wish && v.plan) x.wish = 1; if (v.due) x.due = v.due; else delete x.due; if (P) { delete x.late; if (v.plan) x.plan = v.plan; else delete x.plan; } if (P || v.due) x.where = 'my'; for (const k of ['done', 'hold', 'hint']) delete x[k]; }));
+      op({ i: on ? { d: on } : 'none', a: !P ? end : v.plan ? d('plan') : 'メモ', x: P ? end : '', t: nm(a) }, a, () => a.map(find).forEach((x) => { if (a.length === 1) take(x); if (wish && v.plan) x.wish = 1; if (v.due) x.due = v.due; else delete x.due; if (P) { delete x.late; if (v.plan) x.plan = v.plan; else delete x.plan; } if (P || v.due) x.where = 'my'; for (const k of ['done', 'hold', 'hint']) delete x[k]; }));
     };
     const toList = (x, w) => { x.where = w; for (const k of ['due', 'plan', 'late', 'hint', 'done', 'hold']) delete x[k]; if (!x.kl) delete x.time; };
     /* 完了した行は、この画面を離れるまでその場に残す（下の行がずれて、押しまちがえるのを防ぐ） */
@@ -174,7 +174,7 @@ window.AppActions = (() => {
 
     const A = {
       stats() { Stats.open(); },
-      tab(v) { if (v === '整理') { if (M.tab !== '今日') { M.tab = '今日'; M.list = null; draw(1); } openTidySheet(); return; } if (M.tidyOpen) closeTidySheet(); const same = M.tab === v; if (!same && M.tab === 'リスト') M.back = []; const o = ['今日', 'リスト', '精算'], dir = Math.sign(o.indexOf(v) - o.indexOf(M.tab)); pos[M.tab] = $('#view').scrollTop; M.tab = v; M.list = null; M.sel = null; M.peek = null; settle(); draw(1); if (same) return; Fx.hop($('nav [aria-current] svg, nav [aria-pressed=true] svg')); $('#view').scrollTop = pos[v] || 0; Fx.page($('#view'), dir); Fx.pop($('nav [aria-current] svg')); },
+      tab(v) { if (v === '整理') { if (M.tab !== '今日') { M.tab = '今日'; M.list = null; draw(1); } openTidySheet(); return; } if (M.tidyOpen) closeTidySheet(); const same = M.tab === v; if (!same && M.tab === 'リスト') M.back = []; const o = ['メモ', '今日', 'リスト', '精算'], dir = Math.sign(o.indexOf(v) - o.indexOf(M.tab)); pos[M.tab] = $('#view').scrollTop; M.tab = v; M.list = null; M.sel = null; M.peek = null; settle(); draw(1); if (same) return; Fx.hop($('nav [aria-current] svg, nav [aria-pressed=true] svg')); $('#view').scrollTop = v === 'メモ' ? $('#view').scrollHeight : (pos[v] || 0); Fx.page($('#view'), dir); Fx.pop($('nav [aria-current] svg')); },
       span(v) { if (M.span === v) return; M.span = v; settle(); const w = $('.sw'), was = w && getComputedStyle(w).getPropertyValue('--at'); draw(); slide(was); [...$('#view').children].slice([...$('#view').children].indexOf($('.sw')) + 1).forEach((e) => Fx.page(e, v === '今日' ? -1 : 1)); },
       tidy(v) { M.tidy = v; M.sel = null; M.peek = null; settle(); if (!M.tidyOpen) openTidySheet(v); else { draw(1); const tb = $('#tidy-body'); if (tb) tb.scrollTop = 0; } },
       tidyOpen(v) { openTidySheet(v); },
@@ -249,7 +249,7 @@ window.AppActions = (() => {
         const to = plan ? dn(plan) : dl ? `期限 ${dn(dl)}` : name(w), id = s.fix || uid();
         const put = () => { const x = find(id) || {}; Object.assign(x, { t: a.t, where: w }); plan ? x.plan = plan : delete x.plan; dl ? x.due = dl : delete x.due; return x; };
         const send = s.fix ? null : [{ k: 'add', op: uid(), to: w, due: plan, titles: [a.t], ids: [id] }, ...(dl ? [{ k: 'change', id, from: { deadline: '' }, to: { deadline: dl } }] : [])];
-        if (op({ i: plan || dl ? { d: plan || dl } : 'list', a: to, x: plan && dl ? `期限 ${dn(dl)}` : '', t: a.t }, s.fix ? [id] : [], () => { const x = put(); if (!s.fix) M.items.push(Object.assign(x, { id })); }, send, 'right', true)) entered(id, { t: a.t, w, plan, dl });
+        if (op({ i: plan || dl ? { d: plan || dl } : 'list', a: to, x: plan && dl ? `期限 ${dn(dl)}` : '', t: a.t }, s.fix ? [id] : [], () => { const x = put(); if (!s.fix) M.items.push(Object.assign(x, { id, addedAt: ++addSeq })); }, send, 'right', true)) entered(id, { t: a.t, w, plan, dl });
       },
       un() { const e = $('#amt'); e.value = ''; form(); },
       dir(v, e) { M.sh.f.dir = v; form(); bad(''); Fx.pop(e.querySelector('i')); Fx.buzz(10); },

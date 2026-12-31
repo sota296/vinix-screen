@@ -112,6 +112,8 @@
   function openTidySheet(cat) {
     clearTimeout(tidyBye);
     if (cat && TIDY.includes(cat)) M.tidy = cat;
+    else if (!TIDY.includes(M.tidy)) M.tidy = TIDY[0];
+    if (!cat && !cnt(G[M.tidy]())) { const alt = TIDY.find((k) => cnt(G[k]())); if (alt) M.tidy = alt; }
     if (!M.tidyOpen) { tidyBackEl = document.activeElement; hush(); }
     M.tidyOpen = true; M.sel = null; M.peek = null; settle();
     const sh = $('#tidy-sh'), s = $('#tidy-s');
@@ -151,7 +153,7 @@
     keepUi(); if (t) wide = '';
     if (M.tab === 'リスト' && !M.list && (t || !tells().some((q) => q.n === M.ti) || tells().at(-1).n === M.ti)) pick(t);
     const v = $('#view'), y = v.scrollTop, ae = document.activeElement, fk = v.contains(ae) && ae.dataset.a && `[data-a="${ae.dataset.a}"][data-v="${CSS.escape(ae.dataset.v || '')}"]`, qv = $('#q')?.value, o = $('details')?.open, typing = ae?.id === 'q';
-    const html = V[M.tab](); if (html !== shown || t) { v.innerHTML = shown = html; reel(); } if (o && $('details')) $('details').open = true; v.scrollTop = t ? 0 : y;
+    const html = V[M.tab](); if (html !== shown || t) { v.innerHTML = shown = html; reel(); } if (o && $('details')) $('details').open = true; v.scrollTop = t ? (M.tab === 'メモ' ? v.scrollHeight : 0) : y;
     if (!t && $('#q')) { if (qv) { $('#q').value = qv; search(); } if (typing) $('#q').focus({ preventScroll: true }); }
     if (fk) v.querySelector(fk)?.focus({ preventScroll: true });
     sawBacks();
@@ -172,8 +174,8 @@
         tbulk.hidden = false;
       } else { tbulk.innerHTML = ''; tbulk.hidden = true; }
     }
-    const nav = $('nav'), tabs = ['今日', 'リスト', '精算'];
-    if (!nav.firstChild) nav.innerHTML = '<b></b>' + ['today', 'list', 'yen'].map((i, k) => `<button data-a="tab" data-v="${tabs[k]}">${ic(i)}${tabs[k]}</button>`).join('');
+    const nav = $('nav'), tabs = ['メモ', '今日', 'リスト', '精算'];
+    if (!nav.firstChild) nav.innerHTML = '<b></b>' + ['memo', 'today', 'list', 'yen'].map((i, k) => `<button data-a="tab" data-v="${tabs[k]}">${ic(i)}${tabs[k]}</button>`).join('');
     nav.style.setProperty('--at', tabs.indexOf(M.tab));
     nav.querySelectorAll('button').forEach((x) => (x.dataset.v === M.tab ? x.setAttribute('aria-current', 'page') : x.removeAttribute('aria-current')));
     v.querySelectorAll('.chk input').forEach((x) => { x.checked = !!find(x.dataset.v)?.done; });
@@ -246,8 +248,8 @@
     if (i && !x) return draw();
     if (n === 'pay' && !i) { n = 'add'; w = 'pay'; }
     if (!M.sh) back = document.activeElement;
-    const d = M.drafts.add, ok = (v) => v === 'inbox' || v === 'my' || M.lists.some((l) => l.i === v), openL = M.tab === 'リスト' && !M.list && M.openLists?.size === 1 ? [...M.openLists][0] : '';
-    M.sh = { n, i, k, text: d?.t || '', w: w || (M.tab === 'リスト' && (M.list || openL)) || (ok(d?.w) ? d.w : 'inbox'), plan: d?.plan >= M.T ? d.plan : '', dl: d?.dl >= M.T ? d.dl : '', got: [], fix: null, pick: '', open: -1, f: x ? { ...x } : { dir: '', who: '', what: '', put: '', ...M.drafts.pay } };
+    const d = M.drafts.add, ok = (v) => v === 'inbox' || v === 'my' || M.lists.some((l) => l.i === v), openL = M.tab === 'リスト' && !M.list && M.openLists?.size === 1 ? [...M.openLists][0] : '', memoAdd = n === 'add' && !w && M.tab === 'メモ';
+    M.sh = { n, i, k, text: d?.t || '', w: memoAdd ? 'inbox' : w || (M.tab === 'リスト' && (M.list || openL)) || (ok(d?.w) ? d.w : 'inbox'), plan: memoAdd ? '' : d?.plan >= M.T ? d.plan : '', dl: memoAdd ? '' : d?.dl >= M.T ? d.dl : '', got: [], fix: null, pick: '', open: -1, f: x ? { ...x } : { dir: '', who: '', what: '', put: '', ...M.drafts.pay } };
     if (n === 'date' || n === 'ddate') { const o = i.includes(',') ? {} : x, dd = M.drafts['task' + i]?.due ?? o.due; M.sh.side = n === 'date' ? 'plan' : 'due'; M.sh.v0 = { plan: o.where === 'my' && o.plan >= M.T ? o.plan : '', due: dd >= M.T ? dd : '' }; M.sh.v = { ...M.sh.v0 }; }
     clearTimeout(bye); resetKb(); $('#shade').classList.remove('bye'); $('#shade').hidden = false; syncInert();
     hush(); drawSheet(); Fx.mons(); $('#sheet').dataset.d = ''; $('#sheet').classList.remove('pick'); $('#sheet').classList.toggle('low', n === 'add'); if (n === 'add') words(); if ($('#amt')) form();
@@ -300,7 +302,7 @@
       if (o.list) { M.lists = M.lists.map((l) => (l.i === o.q.temp ? o.list : l)); M.items.forEach((x) => { if (x.where === o.q.temp) x.where = o.list.i; }); M.hist.forEach((h) => h.b.forEach((q) => { if (q[1]?.where === o.q.temp) q[1].where = o.list.i; })); if (M.list === o.q.temp) M.list = o.list.i; }
       if (!o.id || Net.pending(o.id)) return;
       const k = M.items.findIndex((x) => x.id === o.id);
-      if (o.r.n) { const x = fromServer(o.r.n, o.id); if (k >= 0) { if (M.items[k].hold && x.done) x.hold = true; M.items[k] = x; } else M.items.push(x); } else if (k >= 0 && no.includes(o)) M.items.splice(k, 1);
+      if (o.r.n) { const x = fromServer(o.r.n, o.id); if (k >= 0) { if (M.items[k].hold && x.done) x.hold = true; if (M.items[k].addedAt) x.addedAt = M.items[k].addedAt; M.items[k] = x; } else M.items.push(x); } else if (k >= 0 && no.includes(o)) M.items.splice(k, 1);
     });
     M.offline = false; M.stop = '';
     if (no.length) {
@@ -411,9 +413,9 @@ const writing = () => /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName) 
   }
   const u0 = lastUi(); let startTidy = false;
   if (u0) {
-    const tab = ['今日', 'リスト', '精算'].includes(u0.tab) ? u0.tab : '今日';
+    const tab = ['メモ', '今日', 'リスト', '精算'].includes(u0.tab) ? u0.tab : '今日';
     startTidy = !!u0.tidyOpen || u0.tab === '整理';
-    Object.assign(M, { tab, span: u0.span, tidy: u0.tidy, mode: u0.mode, list: u0.list });
+    Object.assign(M, { tab, span: u0.span, tidy: TIDY.includes(u0.tidy) ? u0.tidy : TIDY[0], mode: u0.mode, list: u0.list });
     if (M.list && !M.lists.some((l) => l.i === M.list)) M.list = null;
   } else if (goal.tidy) { M.tab = '今日'; startTidy = true; } else if (goal.tab) M.tab = goal.tab;
   draw(1); if (startTidy) openTidySheet(); if (!u0 && goal.add) open('add'); if (goal.guide) { Guide.go(goal.guide); open('help'); } if (goal.place) { toast({ i: 'pin', a: '場所の画面を開いています' }, '', 60000); toPlace(); }
