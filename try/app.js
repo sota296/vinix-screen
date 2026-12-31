@@ -107,7 +107,7 @@
   let nums = {}, tidyShownH = '', tidyShownB = '', tidyBye = 0; // 前に出していた数。変わったときだけ動かす
   const syncInert = () => {
     const sh = $('#tidy-sh'), st = Stats.isOpen();
-    for (const s of ['#view', '#tabs']) { const el = $(s); if (el) el.inert = !!(M.sh || M.tidyOpen || st); }
+    for (const s of ['#view', '#memo-find', '#tabs']) { const el = $(s); if (el) el.inert = !!(M.sh || M.tidyOpen || st); }
     if (sh) sh.inert = !M.tidyOpen || !!M.sh || st;
   };
   function openTidySheet(cat) {
@@ -144,14 +144,22 @@
   window.openTidySheet = openTidySheet;
   window.closeTidySheet = closeTidySheet;
   function draw(t) {
+    const mf = $('#memo-find');
     if (M.install || M.pair) {
       $('#tabs').style.display = 'none';
+      if (mf) { mf.hidden = true; mf.innerHTML = ''; }
       const v = $('#view'), html = M.install ? V.install() : V.pair();
       if (html !== shown || t) { v.innerHTML = shown = html; if (M.pair) $('#code')?.focus({ preventScroll: true }); }
       return;
     }
     $('#tabs').style.display = '';
-    keepUi(); if (t) wide = '';
+    keepUi(); if (t) { wide = ''; memoY = null; }
+    if (mf) {
+      if (M.tab === 'メモ') {
+        mf.hidden = false;
+        if (!mf.firstChild || t) mf.innerHTML = '<input type="search" id="q" aria-label="リストとタスクを探す" placeholder="検索" autocomplete="off">';
+      } else { mf.hidden = true; mf.innerHTML = ''; }
+    }
     if (M.tab === 'リスト' && !M.list && (t || !tells().some((q) => q.n === M.ti) || tells().at(-1).n === M.ti)) pick(t);
     const v = $('#view'), y = v.scrollTop, ae = document.activeElement, fk = v.contains(ae) && ae.dataset.a && `[data-a="${ae.dataset.a}"][data-v="${CSS.escape(ae.dataset.v || '')}"]`, qv = $('#q')?.value, o = $('details')?.open, typing = ae?.id === 'q';
     const html = V[M.tab](); if (html !== shown || t) { v.innerHTML = shown = html; reel(); } if (o && $('details')) $('details').open = true; v.scrollTop = t ? (M.tab === 'メモ' ? v.scrollHeight : 0) : y;
@@ -344,9 +352,18 @@
   const idle = () => { M.waiting = 0; if (want) load(); else redraw(); };
 
   document.addEventListener('click', (e) => { const b = e.target.matches('.hx>input') ? e.target.previousElementSibling : e.target.closest('[data-a]'); if (performance.now() < ops.lock() && b?.dataset.a !== 'undo') return; if (b) { if (!b.disabled && A[b.dataset.a]) A[b.dataset.a](b.dataset.v, b); } else if (e.target.id === 'shade') hide(); else if (e.target.id === 'tidy-sh') closeTidySheet(); });
-  const search = () => {
-    const q = $('#q').value.trim().toLowerCase(), a = q ? live().filter((x) => x.where !== 'pay' && x.t.toLowerCase().includes(q)) : [];
-    $('#ls').hidden = !!q; $('#res').innerHTML = !q ? '' : a.length ? `<ul class="card">${a.map((x) => `<li class="row p" data-id="${E(x.id)}"><button class="b" data-a="sheet" data-v="detail" data-i="${E(x.id)}"><span><span class="t">${E(x.t)}</span><small>${E(name(x.where)) + (sub(x) ? '、' + sub(x) : '')}</small></span>${ic('r')}</button></li>`).join('')}</ul>` : '<div class="card none">見つからないモ〜〜</div>';
+  let memoY = null;
+  const search = (typed) => {
+    const inp = $('#q'), ls = $('#ls'), res = $('#res');
+    if (!inp || !ls || !res) return;
+    const q = inp.value.trim().toLowerCase(), a = q ? live().filter((x) => x.where !== 'pay' && x.t.toLowerCase().includes(q)) : [];
+    const v = $('#view'), wasHidden = ls.hidden;
+    if (typed && M.tab === 'メモ' && q && !wasHidden) memoY = v.scrollTop;
+    ls.hidden = !!q; res.innerHTML = !q ? '' : a.length ? `<ul class="card">${a.map((x) => `<li class="row p" data-id="${E(x.id)}"><button class="b" data-a="sheet" data-v="detail" data-i="${E(x.id)}"><span><span class="t">${E(x.t)}</span><small>${E(name(x.where)) + (sub(x) ? '、' + sub(x) : '')}</small></span>${ic('r')}</button></li>`).join('')}</ul>` : '<div class="card none">見つからないモ〜〜</div>';
+    if (typed && M.tab === 'メモ') {
+      if (q) v.scrollTop = 0;
+      else if (wasHidden) { v.scrollTop = memoY ?? v.scrollHeight; memoY = null; }
+    }
   };
   vv?.addEventListener('resize', fit); vv?.addEventListener('scroll', fit); addEventListener('orientationchange', () => { tall = 0; resetKb(); });
   for (const n of ['focusin', 'focusout']) document.addEventListener(n, () => { setTimeout(fit, 60); setTimeout(fit, 400); });
@@ -365,7 +382,7 @@
   };
   document.addEventListener('input', (e) => {
     if (e.target.id === 'code') return syncPair();
-    if (e.target.id === 'q') return search(); const s = M.sh; if (!s) return;
+    if (e.target.id === 'q') return search(1); const s = M.sh; if (!s) return;
     if (e.target.id === 'far') { const v = e.target.value; if (v) s.mon = v.slice(0, 7); if (v) s.n === 'add' ? A.strip(v) : s.n === 'task' ? A.tday(v) : A.day(v); return; }
     if (e.target.id === 'ad') { addKeep(); words(); }
     if (s.n === 'task' && $('#tn') && s.ed) { s.ed.t = $('#tn').value; const g = $('#sheet [data-a=taskOk]'); if (g) g.disabled = !View.taskDirty(s.ed, s.ed0); }
