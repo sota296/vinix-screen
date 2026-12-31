@@ -437,11 +437,6 @@ window.AppActions = (() => {
           drawSheet(1);
         } else open('notices');
       },
-      notice(v) {
-        const url = M.sh?.notices?.[v]?.url;
-        if (typeof url !== 'string' || !url.startsWith('https://claude.ai/')) return;
-        window.liff?.isInClient?.() ? window.liff.openWindow({ url, external: true }) : window.open(url, '_blank', 'noopener');
-      },
       gt() { const url = 'https://tasks.google.com/'; window.liff?.isInClient?.() ? window.liff.openWindow({ url, external: true }) : window.open(url, '_blank', 'noopener'); },
       installUrl() {
         const url = Net.installUrl?.(); if (!url) return bad('開けませんでした');

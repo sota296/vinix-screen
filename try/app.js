@@ -29,7 +29,7 @@
   const sawBacks = () => { if (M.tab !== 'リスト' || M.list) return; const l = M.back.filter((b) => !saw[b.k]); if (!l.length) return; l.forEach((b) => { saw[b.k] = Date.now(); }); Object.keys(saw).sort((a, b) => saw[b] - saw[a]).slice(60).forEach((k) => delete saw[k]); Net.write('saw', saw); };
 
   const validNotices = (xs) => Array.isArray(xs) ? xs.filter(x => x?.id != null && typeof x.title === 'string' &&
-    typeof x.url === 'string' && x.url.startsWith('https://claude.ai/')) : [];
+    typeof x.url === 'string' && (x.url.startsWith('https://claude.ai/') || x.url.startsWith('claude://'))) : [];
   const applyLoad = (r) => {
     const held = new Set(M.items.filter((x) => x.hold).map((x) => x.id));
     M.items = r.items.map((n) => { const x = fromServer(n, Net.localId(n)); if (x.done && held.has(x.id)) x.hold = true; return x; });
@@ -228,12 +228,84 @@
     cs.forEach((e) => { const k = e.closest('#tidy-head') ? 'tidy' + [...e.closest('.seg').querySelectorAll('span')].indexOf(e) : M.tab + [...e.closest('.money-net').querySelectorAll('[data-n]')].indexOf(e), x = nums[k] = +(e.dataset.n ?? e.textContent), o = old[k]; if (o === undefined || o === x) return; e.dataset.n ? Fx.roll(e, o, x, (n) => (n > 0 ? '+' : n < 0 ? '−' : '') + yen(Math.abs(n))) : Fx.pop(e); });
     const g = th?.querySelector('.gauge b'); if (g) { if (wide && wide !== g.style.width) Fx.bar(g, wide); wide = g.style.width; }
   }
-  const hush = () => { clearTimeout(tId); $('#toast').hidden = true; };
-  /* 絵と大きい1行目に結果、小さい2行目にどれのことか（View.note）。場所はどのタブでも同じ。 */
+  const tray = $('#toast'), pendingToasts = [];
+  let currentToast, dragToast;
+  const resetToast = () => {
+    clearTimeout(tId);
+    currentToast = dragToast = null;
+    tray.style.transition = tray.style.translate = '';
+  };
+  const hush = () => { pendingToasts.length = 0; resetToast(); tray.hidden = true; };
+  const canUndoToast = (item, k) => {
+    if (k < 0) return false;
+    const group = item.group && item.history.g;
+    return M.hist.every((h, j) => {
+      if (j !== k && !(group && h.g === group)) return true;
+      return chain(j).every(i => i === j || (group && M.hist[i].g === group));
+    });
+  };
+  const showToast = () => {
+    resetToast();
+    while (pendingToasts.length) {
+      const item = pendingToasts.pop();
+      const { history, redo, html, ms } = item;
+      if (redo && redo !== M.redo) continue;
+      const k = M.hist.indexOf(history);
+      if (history && k < 0) continue;
+      // 後から同じ対象を変更した場合は、履歴画面でまとめて戻す。
+      const safe = !history || canUndoToast(item, k);
+      tray.innerHTML = safe ? html.replace('data-a="undo" data-v="0"', 'data-a="undo" data-v="' + k + '"') : item.note;
+      tray.hidden = false;
+      currentToast = item;
+      item.until = Date.now() + ms;
+      Fx.rise(tray);
+      tId = setTimeout(showToast, ms);
+      return;
+    }
+    tray.hidden = true;
+  };
   const toast = (m, b, ms = 6000) => {
     const acts = Array.isArray(b) ? `<div class="t-acts">${b.filter(Boolean).map(hx).join('')}</div>` : (b ? hx(b) : '');
-    const t = $('#toast'); t.innerHTML = `${note(m)}${acts}`; t.hidden = false; Fx.rise(t); clearTimeout(tId); tId = setTimeout(hush, b === UN && M.tidyOpen && M.mode === 'one' ? 4000 : ms);
+    const history = acts.includes('data-a="undo"') ? M.hist[0] : null;
+    const redo = /data-a="(redo|again)"/.test(acts) ? M.redo : null;
+    if (currentToast) {
+      currentToast.ms = currentToast.until - Date.now();
+      if (currentToast.ms > 0) pendingToasts.push(currentToast);
+    }
+    // 連続完了のまとめ表示は、同じ組の個別表示を置き換える。
+    if (b === ALL && history?.g) {
+      for (let i = pendingToasts.length - 1; i >= 0; i--) {
+        if (pendingToasts[i].history?.g === history.g) pendingToasts.splice(i, 1);
+      }
+    }
+    if (b === UN && M.tidyOpen && M.mode === 'one') ms = 4000;
+    const body = note(m);
+    pendingToasts.push({ note: body, html: body + acts, history, redo, group: b === ALL, ms });
+    showToast();
   };
+  tray.addEventListener('touchstart', e => {
+    if (e.touches.length !== 1) return;
+    dragToast = { y: e.touches[0].clientY, at: e.timeStamp, moved: false };
+    tray.style.transition = '';
+  });
+  tray.addEventListener('touchmove', e => {
+    if (!dragToast) return;
+    const dy = Math.max(0, e.touches[0].clientY - dragToast.y);
+    if (dy > 5) dragToast.moved = true;
+    if (dragToast.moved) tray.style.translate = '0 ' + dy + 'px';
+  });
+  const releaseToast = e => {
+    const drag = dragToast;
+    dragToast = null;
+    if (!drag) return;
+    const dy = e.changedTouches[0].clientY - drag.y;
+    if (drag.moved || dy > 5) e.preventDefault();
+    if (e.type === 'touchend' && (dy >= 36 || (dy >= 10 && dy >= .5 * (e.timeStamp - drag.at)))) return showToast();
+    tray.style.transition = 'translate .16s ease-out';
+    tray.style.translate = '';
+  };
+  tray.addEventListener('touchend', releaseToast, { passive: false });
+  tray.addEventListener('touchcancel', releaseToast);
   const UN = '<button data-a="undo" data-v="0">元に戻す</button>', ALL = '<button data-a="undo" data-v="0" data-f="g">まとめて戻す</button>';
 
   /* キーボードが出たら、見えている所にぴったり合わせる。精算では低くなる分はシートを下げず、閉じる状態からは先に上げてページ飛びを防ぐ。 */
@@ -399,7 +471,20 @@
   document.addEventListener('mousedown', (e) => {
     if (e.target.closest?.('.qwrap') && !e.target.closest?.('input')) e.preventDefault();
   });
-  document.addEventListener('click', (e) => { const b = e.target.matches('.hx>input') ? e.target.previousElementSibling : e.target.closest('[data-a]'); if (performance.now() < ops.lock() && b?.dataset.a !== 'undo') return; if (b) { if (!b.disabled && A[b.dataset.a]) A[b.dataset.a](b.dataset.v, b); } else if (e.target.id === 'shade') hide(); else if (e.target.id === 'tidy-sh') closeTidySheet(); });
+  document.addEventListener('click', (e) => {
+    const b = e.target.matches('.hx>input') ? e.target.previousElementSibling : e.target.closest('[data-a]');
+    if (performance.now() < ops.lock() && b?.dataset.a !== 'undo') return;
+    if (b) {
+      if (b.disabled || !A[b.dataset.a]) return;
+      if (b.dataset.a === 'undo' && tray.contains?.(b)) {
+        const k = M.hist.indexOf(currentToast?.history);
+        if (!canUndoToast(currentToast, k)) return showToast();
+        return A.undo(k, b);
+      }
+      A[b.dataset.a](b.dataset.v, b);
+    } else if (e.target.id === 'shade') hide();
+    else if (e.target.id === 'tidy-sh') closeTidySheet();
+  });
   let memoY = null;
   const search = (typed) => {
     const inp = $('#q'), ls = $('#ls'), res = $('#res'), clr = $('.qclr'), selecting = M.tab === 'メモ' && !!M.memoSel;
@@ -526,6 +611,14 @@ const writing = () => /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName) 
   /* iPhone では、ボタンに触れただけで書く欄から外れてキーボードが閉じる。指が離れたところで止めて、押したことだけを伝える。
      精算の欄は、押したときに preventScroll で focus し（閉じていれば先にシートを上げる）、iOS のページ飛びを防ぐ。 */
   let tp = null, pt = null;
+  // HTTPS は指で押したリンクの標準動作に任せる。
+  $('#sheet').addEventListener('click', e => {
+    if (M.sh?.n !== 'notices') return;
+    const href = e.target.closest('a.b')?.getAttribute('href');
+    if (!href?.startsWith('claude://')) return;
+    e.preventDefault();
+    window.location.href = href;
+  });
   $('#sheet').addEventListener('touchstart', (e) => {
     const q = e.touches[0], inp = e.touches.length === 1 && vv && innerWidth < 520 ? payTarget(e.target) : null;
     pt = inp && document.activeElement !== inp ? { x: q.clientX, y: q.clientY, inp } : null;

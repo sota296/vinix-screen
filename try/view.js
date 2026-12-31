@@ -472,8 +472,8 @@ ${trip ? `<ul class="card" style="margin-top:20px">${[['行き', 'from'], ['帰�
       const c = chain(k), n = c.length - 1, o = M.sh.open === k && n;
       return `<li class="row p"><div class="b">${note(h.n || { i: 'undo', a: h.t }, [h.ms && hm(h.ms), n && `あとの${n}つも一緒に戻る`].filter(Boolean).join('・'))}${n ? `<button class="mini" data-a="undo" data-v="${k}" aria-expanded="${!!o}">${o ? '閉じる' : '戻す'}</button>` : hx(`<button class="mini" data-a="undo" data-v="${k}">戻す</button>`)}</div>${o ? `<div class="with"><p>同じものを、あとでも変えています。一緒に戻るのは：</p><ul>${c.slice(1).map((j) => `<li>${E(M.hist[j].t)}</li>`).join('')}</ul>${hx(`<button class="btn go" data-a="undo" data-v="${k}" data-f="all">${n + 1}つまとめて戻す</button>`)}</div>` : ''}</li>`;
     }).join('')}</ul>` : M.redo ? '' : '<p>戻すものはないモ〜〜</p>')],
-    notices: () => ['お知らせ', `<div class="task-cards">${M.sh.notices.map((x, i) =>
-      `<ul class="card">${link(E(x.title), '', 'notice', i)}</ul>`).join('')}</div>`],
+    notices: () => ['お知らせ', `<div class="task-cards">${M.sh.notices.map(x =>
+      `<ul class="card"><li class="row p"><a class="b" href="${E(x.url)}"><span>${E(x.title)}</span>${ic('r')}</a></li></ul>`).join('')}</div>`],
     more: () => ['そのほか', `<ul class="card">${link('Google タスクを開く', '', 'gt', '')}${M.app ? '' : link('ホーム画面に置く', '', 'sheet', 'home')}${link('使い方', '', 'sheet', 'help')}${M.app ? link('このアプリの接続を切る', '', 'sheet', 'unpair', 'red') : ''}</ul>`],
     home() {
       const s = M.sh, c = s.code, left = c ? Math.max(0, Math.ceil((c.exp - Date.now()) / 1000)) : 0;
