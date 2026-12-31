@@ -34,6 +34,7 @@ window.View = (() => {
   const by = (f) => (a, b) => (f(a) < f(b) ? -1 : f(a) > f(b) ? 1 : 0);
   const isMemoItem = (x) => !!x && !x.bad && (x.where === 'my' || x.where === 'inbox') && !x.due && !x.plan;
   const isArchItem = (x) => !!x && (x.arch === 1 || x.arch === true);
+  const canMemoPin = (x) => isMemoItem(x) && !x.done && !x.arch;
   const canMemoArch = (x) => !!x && !x.done && !x.bad && !x.rep && !x.kl && isMemoItem(x) && !isArchItem(x) && !x.pin;
   const canMemoUnarch = (x) => !!x && !x.done && !x.bad && !x.rep && !x.kl && isMemoItem(x) && isArchItem(x);
   const canMemoDone = (x) => !!x && !x.done;
@@ -236,13 +237,16 @@ window.View = (() => {
   };
   const memoBulkHtml = () => {
     const isArch = M.memoView === 'アーカイブ', ids = M.memoSel ? [...M.memoSel] : [], xs = ids.map(find).filter(Boolean), n = xs.length;
+    const pins = xs.filter(canMemoPin);
+    const unpin = pins.length && pins.every(x => x.pin);
+    const pin = isArch ? '' : `<button type="button" class="mb-btn" data-a="memoBulk" data-v="pin" aria-label="${unpin ? '固定を外す' : '固定'}"${pins.length ? '' : ' disabled'}>${ic('tack')}</button>`;
     const canPrimary = n > 0 && xs.some(isArch ? canMemoUnarch : canMemoArch);
     const canDone = n > 0 && xs.some(canMemoDone);
     const canDel = n > 0 && xs.some(canMemoDel);
     const primary = isArch
       ? `<button type="button" class="mb-btn" data-a="memoBulk" data-v="unarchive" aria-label="メモに戻す"${canPrimary ? '' : ' disabled'}>${ic('undo')}</button>`
       : `<button type="button" class="mb-btn" data-a="memoBulk" data-v="archive" aria-label="アーカイブ"${canPrimary ? '' : ' disabled'}>${ic('arch')}</button>`;
-    return `<div class="memo-bulk" role="toolbar" aria-label="まとめて操作"><button type="button" class="mb-btn mb-close" data-a="memoSelClose" aria-label="選ぶのをやめる">${ic('x')}</button><span class="mb-cnt" role="status" aria-label="${n}件選択">${n}</span><span class="mb-sp"></span>${primary}<button type="button" class="mb-btn mb-ok" data-a="memoBulk" data-v="done" aria-label="完了"${canDone ? '' : ' disabled'}>${ic('ok')}</button><button type="button" class="mb-btn mb-del" data-a="memoBulk" data-v="del" aria-label="削除"${canDel ? '' : ' disabled'}>${ic('del')}</button></div>`;
+    return `<div class="memo-bulk" role="toolbar" aria-label="まとめて操作"><button type="button" class="mb-btn mb-close" data-a="memoSelClose" aria-label="選ぶのをやめる">${ic('x')}</button><span class="mb-cnt" role="status" aria-label="${n}件選択">${n}</span>${pin}${primary}<button type="button" class="mb-btn mb-ok" data-a="memoBulk" data-v="done" aria-label="完了"${canDone ? '' : ' disabled'}>${ic('ok')}</button><button type="button" class="mb-btn mb-del" data-a="memoBulk" data-v="del" aria-label="削除"${canDel ? '' : ' disabled'}>${ic('del')}</button></div>`;
   };
   const V = {
     メモ() {
@@ -514,5 +518,5 @@ ${trip ? `<ul class="card" style="margin-top:20px">${[['行き', 'from'], ['帰�
     return { head, body: b };
   };
 
-  return { note, memo, M, V, S, G, E, tells, ic, cnt, rest, dueBadge, TIDY, tidyParts, kindOf, chips, pickCal, recentWho, gotRows, chain, hx, payText, kept, sub, pastDays, row, score, DIR, vx, season, streak, fin, live, late, find, name, day, dayOf, hm, atOf, md, dn, diff, yen, taskInit, taskDirty, fltActive, fltRange, filterItems, fltBarHtml, fltPopHtml, qwrapHtml, memoBulkHtml, canMemoArch, canMemoUnarch, canMemoDone, canMemoDel };
+  return { note, memo, M, V, S, G, E, tells, ic, cnt, rest, dueBadge, TIDY, tidyParts, kindOf, chips, pickCal, recentWho, gotRows, chain, hx, payText, kept, sub, pastDays, row, score, DIR, vx, season, streak, fin, live, late, find, name, day, dayOf, hm, atOf, md, dn, diff, yen, taskInit, taskDirty, fltActive, fltRange, filterItems, fltBarHtml, fltPopHtml, qwrapHtml, memoBulkHtml, canMemoPin, canMemoArch, canMemoUnarch, canMemoDone, canMemoDel };
 })();

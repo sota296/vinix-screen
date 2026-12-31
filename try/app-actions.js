@@ -33,6 +33,7 @@ window.AppActions = (() => {
       /* 消すときは、名前・やる日・完了がこちらの知っているとおりかも確かめてもらう（Google や LINE で変わったものを消さない） */
       if (to.deleted) for (const k of ['title', 'due', 'done']) if (k !== 'title' || (p.title && p.title.trim() === p.title && p.title.length <= 500 && !/[\r\n]/.test(p.title))) from[k] = to[k] = p[k];
       const out = Object.keys(to).length ? [{ k: 'change', id, from, to, ...(b?.wish && to.due ? { y: 1 } : {}) }] : []; // y：一言から日を決めた印。日が過ぎたら元のリストへ戻る
+      if (a && b && !!a.pin !== !!b.pin) out.push({ k: 'pin', id, pin: !!b.pin });
       const pa = !!(a && a.arch), qa = !!(b && b.arch);
       if (a && b && pa !== qa && !to.deleted && !to.done && !to.due && !to.deadline && (!('list' in to) || to.list === 'my' || to.list === 'inbox')) out.push({ k: 'archive', id, archive: qa });
       else if (!a && b && qa) out.push({ k: 'archive', id, archive: true });
@@ -213,7 +214,17 @@ window.AppActions = (() => {
       memoBulk(v) {
         if (!M.memoSel || !M.memoSel.size) return;
         const ids = [...M.memoSel].filter(find);
-        if (v === 'archive') {
+        if (v === 'pin') {
+          if (M.memoView === 'アーカイブ') return;
+          const xs = ids.map(find).filter(View.canMemoPin);
+          const next = xs.some(x => !x.pin);
+          const changed = xs.filter(x => !!x.pin !== next);
+          if (!changed.length) return;
+          op({ i: 'tack', a: next ? '固定した' : '固定を外した', t: changed.map(x => title(x)).join('、') }, changed.map(x => x.id), () => {
+            changed.forEach(x => { if (next) x.pin = 1; else delete x.pin; });
+            if (!M.items.some(x => x.pin && !x.done && !x.arch)) M.pinOpen = false;
+          });
+        } else if (v === 'archive') {
           const a = ids.filter((i) => View.canMemoArch(find(i)));
           if (!a.length) return;
           op({ i: 'arch', a: a.length > 1 ? `${a.length}件アーカイブ` : 'アーカイブ', t: a.map((i) => title(find(i))).join('、') }, a, () => {
@@ -421,7 +432,10 @@ window.AppActions = (() => {
         M.notices.forEach(x => M.readNotices.add(x.id));
         Net.write('readNotices', [...M.readNotices]);
         draw();
-        open('notices');
+        if (M.sh?.n === 'notices') {
+          M.sh.notices = M.notices;
+          drawSheet(1);
+        } else open('notices');
       },
       notice(v) {
         const url = M.sh?.notices?.[v]?.url;
