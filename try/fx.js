@@ -147,7 +147,7 @@ window.Fx = (() => {
       root.addEventListener('pointerdown', (e) => {
         eat = false; const now = cur(); if (!now || !e.isPrimary || dragging) return;
         const r = root.getBoundingClientRect();
-        if (e.clientX - r.left < 24 || r.right - e.clientX < 24 || e.target.closest('.chk,.sw,.top')) return;
+        if (e.clientX - r.left < 24 || r.right - e.clientX < 24 || e.target.closest('.chk,.sw,.top,.row[data-id]:not(.p):not(.pick):not(.on)')) return;
         st = { id: e.pointerId, x0: e.clientX, y0: e.clientY, dx: 0, now, on: false, els: [] };
       });
       root.addEventListener('pointermove', (e) => {
@@ -195,10 +195,10 @@ window.Fx = (() => {
     shake(el) { buzz(30); go(el, [0, -7, 6, -4, 2, 0].map((x) => ({ transform: `translateX(${x}px)` })), { duration: 320 }); },
     /** 棒が前の長さからのびる */
     bar(el, from) { go(el, [{ width: from }, { width: el.style.width }], { duration: 700, easing: 'cubic-bezier(.3,1.4,.5,1)' }); if (parseFloat(from) < parseFloat(el.style.width)) go(el.parentNode, [{ transform: 'none' }, { transform: 'scaleY(1.35)', offset: .3 }, { transform: 'none' }], { duration: 420 }); },
-    /** 長押し（約0.5秒）。指が動いたら取り消し、発火直後のタップやメニューを抑える。 */
+    /** 長押し（約0.5秒）。沈みこんでから発火し、指が動いたら取り消し、発火直後のタップやメニューを抑える。 */
     longPress(root, selector, onHold, ms = 500) {
       let st = null, timer = 0, eat = false, eatT = 0;
-      const cancel = () => { clearTimeout(timer); timer = 0; st = null; };
+      const cancel = () => { clearTimeout(timer); timer = 0; st?.el?.classList?.remove?.('holding'); st = null; };
       root.addEventListener('pointerdown', (e) => {
         eat = false; clearTimeout(eatT);
         if (!e.isPrimary || dragging || (e.pointerType === 'mouse' && e.button !== 0)) return;
@@ -206,10 +206,12 @@ window.Fx = (() => {
         const el = e.target.closest?.(selector);
         if (!el || !el.dataset?.id) return;
         cancel();
+        el.classList?.add?.('holding');
         st = { el, id: el.dataset.id, pid: e.pointerId, x0: e.clientX, y0: e.clientY, fired: false };
         timer = setTimeout(() => {
           const cur = st; timer = 0;
-          if (!cur || dragging) { st = null; return; }
+          if (!cur || dragging) { cur?.el?.classList?.remove?.('holding'); st = null; return; }
+          cur.el.classList?.remove?.('holding');
           cur.fired = true; eat = true; clearTimeout(eatT);
           held?.classList.remove('dn'); held = null;
           buzz(14);
@@ -231,11 +233,93 @@ window.Fx = (() => {
       root.addEventListener('click', (e) => { if (eat) { eat = false; clearTimeout(eatT); e.stopPropagation(); e.preventDefault(); } }, true);
       root.addEventListener('contextmenu', (e) => { if (e.target.closest?.(selector)) e.preventDefault(); });
     },
+    /** 行を左右に払う（右=完了・左=削除）。確定距離は左右同じ。消えた後は残りの行がなめらかに詰まる。 */
+    rowSwipe(root, opts) {
+      let st = null, eat = false;
+      const cleanup = (s) => {
+        s.parts.forEach((p) => { p.style.transform = ''; });
+        s.bg?.remove?.();
+        s.row.classList?.remove?.('swiping', 'sw-out');
+      };
+      const settleBack = (s) => {
+        const froms = s.parts.map((p) => p.style.transform);
+        s.parts.forEach((p) => { p.style.transform = ''; });
+        const anims = s.parts.map((p, i) => go(p, [{ transform: froms[i] || 'none' }, { transform: 'none' }], { duration: 280, easing: SPRING })).filter(Boolean);
+        const done = () => { s.bg?.remove?.(); s.row.classList?.remove?.('swiping'); };
+        if (anims.length) Promise.all(anims.map((a) => a.finished)).then(done, done); else done();
+      };
+      const collapseAndRun = (s, dir) => {
+        const act = () => { if (dir > 0) opts.onDone(s.id); else opts.onDel(s.id); };
+        s.row.classList?.remove?.('swiping'); s.row.classList?.add?.('sw-out');
+        const box = s.row.closest?.('.memo-card') || s.row;
+        const h = box.offsetHeight || s.row.offsetHeight || 56, w = s.row.offsetWidth || 340;
+        if (calm() || typeof box.animate !== 'function') { cleanup(s); act(); return; }
+        let ran = false; const finish = () => { if (ran) return; ran = true; act(); };
+        s.parts.forEach((p) => { const f = p.style.transform || 'none'; go(p, [{ transform: f }, { transform: `translateX(${dir * (w + 24)}px)` }], { duration: 180, easing: OUT, fill: 'forwards' }); });
+        const a = box.animate([{ height: h + 'px', minHeight: h + 'px', opacity: 1 }, { height: '0px', minHeight: '0px', opacity: 0, marginTop: '0px', marginBottom: '0px', paddingTop: '0px', paddingBottom: '0px' }], { duration: 220, delay: 60, easing: OUT, fill: 'forwards' });
+        a.finished.then(finish, finish);
+      };
+      root.addEventListener('pointerdown', (e) => {
+        eat = false;
+        if (!e.isPrimary || dragging || (e.pointerType === 'mouse' && e.button !== 0)) return;
+        if (e.target.closest?.('.chk,input,textarea')) return;
+        const row = e.target.closest?.('.row[data-id]:not(.p):not(.pick):not(.on)');
+        if (!row || !row.dataset?.id || (opts.canRow && !opts.canRow(row))) return;
+        st = { row, id: row.dataset.id, pid: e.pointerId, x0: e.clientX, y0: e.clientY, dx: 0, arm: 0, dir: 0, on: false, bg: null, parts: [] };
+      });
+      root.addEventListener('pointermove', (e) => {
+        if (!st || e.pointerId !== st.pid) return;
+        const dx0 = e.clientX - st.x0, dy0 = e.clientY - st.y0;
+        if (!st.on) {
+          if (Math.abs(dy0) > 10 && Math.abs(dy0) > Math.abs(dx0)) { st = null; return; }
+          if (Math.abs(dx0) < 10 || Math.abs(dx0) <= Math.abs(dy0) * 1.2) return;
+          st.on = dragging = true;
+          held?.classList.remove('dn'); held = null;
+          st.row.classList?.remove?.('holding');
+          try { root.setPointerCapture(st.pid); } catch { /* 台本からのときはない */ }
+          st.row.classList?.add?.('swiping');
+          st.parts = [...(st.row.children || [])].filter((c) => !c.classList?.contains?.('sw-bg'));
+          st.bg = document.createElement('div');
+          st.bg.className = 'sw-bg';
+          st.bg.setAttribute('aria-hidden', 'true');
+          st.row.prepend ? st.row.prepend(st.bg) : st.row.insertBefore?.(st.bg, st.row.firstChild || null);
+        }
+        const w = st.row.offsetWidth || 340, th = Math.max(88, Math.round(w * .32)), lo = Math.max(70, Math.round(w * .26));
+        const d = dx0 > 0 ? 1 : dx0 < 0 ? -1 : 0;
+        const can = d > 0 || (d < 0 && (!opts.canDel || opts.canDel(st.id)));
+        const dx = can ? dx0 : dx0 / 4, was = st.arm;
+        st.dx = dx;
+        st.arm = can && (Math.abs(dx) >= th || (st.arm === d && Math.abs(dx) >= lo)) ? d : 0;
+        st.parts.forEach((p) => { p.style.transform = `translateX(${dx}px)`; });
+        if (!can || !d) {
+          if (st.dir !== 0) { st.dir = 0; st.bg.className = 'sw-bg'; st.bg.innerHTML = ''; }
+        } else {
+          if (d !== st.dir) {
+            st.dir = d;
+            st.bg.className = 'sw-bg ' + (d > 0 ? 'sw-ok' : 'sw-del');
+            st.bg.innerHTML = d > 0 ? '<svg class="i"><use href="#i-ok"/></svg>' : '<svg class="i"><use href="#i-del"/></svg>';
+          }
+          st.bg.classList.toggle('hit', !!st.arm);
+        }
+        if (st.arm && st.arm !== was) buzz(14);
+      });
+      root.addEventListener('touchmove', (e) => { if (st?.on && e.cancelable) e.preventDefault(); }, { passive: false });
+      const end = (e) => {
+        if (!st || e.pointerId !== st.pid) return;
+        const s = st; st = null; if (!s.on) return;
+        dragging = false; eat = true; setTimeout(() => { eat = false; }, 80);
+        if (e.type === 'pointerup' && s.arm) collapseAndRun(s, s.arm);
+        else settleBack(s);
+      };
+      root.addEventListener('pointerup', end);
+      root.addEventListener('pointercancel', end);
+      root.addEventListener('click', (e) => { if (eat) { eat = false; e.stopPropagation(); e.preventDefault(); } }, true);
+    },
     /** リスト1つだけの画面から右へ払って一覧へ戻る */
     listBack(root, canBack, goBack) {
       let st = null, eat = false;
       root.addEventListener('pointerdown', (e) => {
-        eat = false; if (!canBack() || !e.isPrimary || dragging || e.target.closest('.chk,.top')) return;
+        eat = false; if (!canBack() || !e.isPrimary || dragging || e.target.closest('.chk,.top,.row[data-id]:not(.p):not(.pick):not(.on)')) return;
         st = { id: e.pointerId, x0: e.clientX, y0: e.clientY, dx: 0, on: false, els: [] };
       });
       root.addEventListener('pointermove', (e) => {

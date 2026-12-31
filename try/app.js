@@ -4,6 +4,7 @@
   const $ = (s) => document.querySelector(s), clone = (o) => JSON.parse(JSON.stringify(o));
   let told = Net.read('told', []), back, tidyBackEl, tId, loadedAt = 0, reading = 0, want = false;
   M.drafts = Net.read('draft', {}); M.inst = !!Net.read('inst', 0);
+  M.flt ||= { open: '', on: false, span: '', from: '', to: '', list: '', st: '' };
   const keep = (k, v) => { v == null ? delete M.drafts[k] : M.drafts[k] = v; Net.write('draft', M.drafts); };
   const uid = () => 'n' + [...crypto.getRandomValues(new Uint8Array(12))].map((b) => b.toString(16).padStart(2, '0')).join('');
 
@@ -30,6 +31,7 @@
     const held = new Set(M.items.filter((x) => x.hold).map((x) => x.id));
     M.items = r.items.map((n) => { const x = fromServer(n, Net.localId(n)); if (x.done && held.has(x.id)) x.hold = true; return x; });
     M.lists = r.lists; backs(r); if (M.list && !M.lists.some((l) => l.i === M.list)) M.list = null;
+    if (M.flt.list && !M.lists.some((l) => l.i === M.flt.list)) M.flt.list = '';
     if (M.sel) { M.sel = new Set([...M.sel].filter(find)); }
     Net.keepRefs(new Set(M.items.map((x) => x.id).concat(M.hist.flatMap((h) => h.b.map((q) => q[0])))));
     M.T = r.today; M.at = r.now; M.streak = r.streak || null; M.offline = false; M.stop = ''; loadedAt = Date.now(); mark(); Stats.dirty(); Stats.refreshGreet();
@@ -69,6 +71,7 @@
     M.items = []; M.evs = []; M.lists = []; M.hist = []; M.days = []; M.back = []; M.drafts = {};
     M.sel = null; M.list = null; M.at = 0; M.streak = null; M.redo = null; M.waiting = 0;
     M.ask = false; M.tells = []; M.ti = 0; M.skip = []; M.open.clear(); M.openLists?.clear(); M.pinOpen = false; M.tidySeen = []; M.peek = null; M.tidyOpen = false; told = [];
+    M.flt = { open: '', on: false, span: '', from: '', to: '', list: '', st: '' };
     Object.keys(saw).forEach((k) => delete saw[k]);
     ops.wipe();
   };
@@ -157,13 +160,13 @@
     if (mf) {
       if (M.tab === 'メモ') {
         mf.hidden = false;
-        if (!mf.firstChild || t) mf.innerHTML = '<input type="search" id="q" aria-label="リストとタスクを探す" placeholder="検索" autocomplete="off">';
+        if (!mf.firstChild || t) mf.innerHTML = View.qwrapHtml(0);
       } else { mf.hidden = true; mf.innerHTML = ''; }
     }
     if (M.tab === 'リスト' && !M.list && (t || !tells().some((q) => q.n === M.ti) || tells().at(-1).n === M.ti)) pick(t);
     const v = $('#view'), y = v.scrollTop, ae = document.activeElement, fk = v.contains(ae) && ae.dataset.a && `[data-a="${ae.dataset.a}"][data-v="${CSS.escape(ae.dataset.v || '')}"]`, qv = $('#q')?.value, o = $('details')?.open, typing = ae?.id === 'q';
     const html = V[M.tab](); if (html !== shown || t) { v.innerHTML = shown = html; reel(); } if (o && $('details')) $('details').open = true; v.scrollTop = t ? (M.tab === 'メモ' ? v.scrollHeight : 0) : y;
-    if (!t && $('#q')) { if (qv) { $('#q').value = qv; search(); } if (typing) $('#q').focus({ preventScroll: true }); }
+    if (!t && $('#q')) { if (qv) $('#q').value = qv; syncFlt(); if (qv || View.fltActive()) search(); if (typing) $('#q').focus({ preventScroll: true }); }
     if (fk) v.querySelector(fk)?.focus({ preventScroll: true });
     sawBacks();
     const th = $('#tidy-head'), tb = $('#tidy-body'), tbulk = $('#tidy-bulk');
@@ -313,7 +316,13 @@
   };
   const fill = (f) => { Object.assign(M.sh.f, f); $('#who').value = f.who; $('#what').value = f.what; $('#amt').value = f.put; form(); };
 
-  const ops = AppActions.create({ $, clone, keep, uid, PLACE, snap, load, applyLoad, loadEvents, enterPair, draw, hush, toast, UN, ALL, drawSheet, reguide, open, hide, openTidySheet, closeTidySheet, field, lot, many, addKeep, line, words, bad, form, fill, keepUi });
+  const resetFlt = (keepOn) => { M.flt = { open: '', on: !!keepOn, span: '', from: '', to: '', list: '', st: '' }; };
+  const syncFlt = (keepPop) => {
+    const f = M.flt, bar = $('.qflt'), pop = $('.qpop');
+    if (bar) { bar.hidden = !(f.on || f.open || View.fltActive(f)); bar.innerHTML = View.fltBarHtml(f); }
+    if (pop && !keepPop) { pop.hidden = !f.open; pop.innerHTML = View.fltPopHtml(f); }
+  };
+  const ops = AppActions.create({ $, clone, keep, uid, PLACE, snap, load, applyLoad, loadEvents, enterPair, draw, hush, toast, UN, ALL, drawSheet, reguide, open, hide, openTidySheet, closeTidySheet, field, lot, many, addKeep, line, words, bad, form, fill, keepUi, resetFlt, syncFlt, runSearch: (t) => search(t), clearSearch: () => { const inp = $('#q'); if (!inp) return; inp.value = ''; resetFlt(1); syncFlt(); search(1); inp.focus({ preventScroll: true }); } });
   const { A, settle } = ops;
 
   /* 保存の答え。うまくいかなかったものは、Google の今の中身に合わせて、わけを伝える。 */
@@ -351,22 +360,41 @@
   }
   const idle = () => { M.waiting = 0; if (want) load(); else redraw(); };
 
+  let fltBlurT;
+  document.addEventListener('pointerdown', (e) => {
+    if (e.target.closest?.('.qwrap')) { clearTimeout(fltBlurT); return; }
+    if (M.flt.open || M.flt.on) { M.flt.open = ''; M.flt.on = false; syncFlt(); }
+  }, true);
+  document.addEventListener('mousedown', (e) => {
+    if (e.target.closest?.('.qwrap') && !e.target.closest?.('input')) e.preventDefault();
+  });
   document.addEventListener('click', (e) => { const b = e.target.matches('.hx>input') ? e.target.previousElementSibling : e.target.closest('[data-a]'); if (performance.now() < ops.lock() && b?.dataset.a !== 'undo') return; if (b) { if (!b.disabled && A[b.dataset.a]) A[b.dataset.a](b.dataset.v, b); } else if (e.target.id === 'shade') hide(); else if (e.target.id === 'tidy-sh') closeTidySheet(); });
   let memoY = null;
   const search = (typed) => {
-    const inp = $('#q'), ls = $('#ls'), res = $('#res');
+    const inp = $('#q'), ls = $('#ls'), res = $('#res'), clr = $('.qclr');
+    const q = inp ? inp.value.trim().toLowerCase() : '', on = !!q || View.fltActive();
+    if (clr && inp) clr.hidden = !on;
     if (!inp || !ls || !res) return;
-    const q = inp.value.trim().toLowerCase(), a = q ? live().filter((x) => x.where !== 'pay' && x.t.toLowerCase().includes(q)) : [];
+    const a = on ? View.filterItems(q) : [];
     const v = $('#view'), wasHidden = ls.hidden;
-    if (typed && M.tab === 'メモ' && q && !wasHidden) memoY = v.scrollTop;
-    ls.hidden = !!q; res.innerHTML = !q ? '' : a.length ? `<ul class="card">${a.map((x) => `<li class="row p" data-id="${E(x.id)}"><button class="b" data-a="sheet" data-v="detail" data-i="${E(x.id)}"><span><span class="t">${E(x.t)}</span><small>${E(name(x.where)) + (sub(x) ? '、' + sub(x) : '')}</small></span>${ic('r')}</button></li>`).join('')}</ul>` : '<div class="card none">見つからないモ〜〜</div>';
+    if (typed && M.tab === 'メモ' && on && !wasHidden) memoY = v.scrollTop;
+    ls.hidden = on; res.innerHTML = !on ? '' : a.length ? `<ul class="card">${a.map((x) => `<li class="row p${x.done ? ' on' : ''}" data-id="${E(x.id)}"><button class="b" data-a="sheet" data-v="detail" data-i="${E(x.id)}"><span><span class="t">${E(x.t)}</span><small>${E(name(x.where)) + (sub(x) ? '、' + sub(x) : '') + (x.done ? '、完了' : '')}</small></span>${ic('r')}</button></li>`).join('')}</ul>` : '<div class="card none">見つからないモ〜〜</div>';
     if (typed && M.tab === 'メモ') {
-      if (q) v.scrollTop = 0;
+      if (on) v.scrollTop = 0;
       else if (wasHidden) { v.scrollTop = memoY ?? v.scrollHeight; memoY = null; }
     }
   };
   vv?.addEventListener('resize', fit); vv?.addEventListener('scroll', fit); addEventListener('orientationchange', () => { tall = 0; resetKb(); });
-  for (const n of ['focusin', 'focusout']) document.addEventListener(n, () => { setTimeout(fit, 60); setTimeout(fit, 400); });
+  for (const n of ['focusin', 'focusout']) document.addEventListener(n, (e) => {
+    if (n === 'focusin' && (e.target?.id === 'q' || e.target?.closest?.('.qwrap'))) { clearTimeout(fltBlurT); if (!M.flt.on) { M.flt.on = true; syncFlt(); } }
+    if (n === 'focusout' && (e.target?.id === 'q' || e.target?.closest?.('.qwrap'))) {
+      if (!e.relatedTarget?.closest?.('.qwrap')) {
+        clearTimeout(fltBlurT);
+        fltBlurT = setTimeout(() => { if (document.activeElement?.closest?.('.qwrap') || M.flt.open) return; M.flt.on = false; syncFlt(); }, 180);
+      }
+    }
+    setTimeout(fit, 60); setTimeout(fit, 400);
+  });
   const syncPair = () => {
     const inp = $('#code');
     let raw = (inp?.value || '').normalize('NFKC').replace(/\s+/g, '');
@@ -380,9 +408,20 @@
     const b = $('[data-a=pair]'); if (!b) return;
     const ok = /^\d{8}$/.test(raw); b.disabled = !ok; b.classList.toggle('go', ok);
   };
+  const onFltDate = (t) => {
+    if (t.id !== 'qf-from' && t.id !== 'qf-to') return false;
+    M.flt.span = 'range';
+    if (t.id === 'qf-from') M.flt.from = t.value || '';
+    else M.flt.to = t.value || '';
+    syncFlt(1); search(1);
+    return true;
+  };
+  document.addEventListener('change', (e) => { onFltDate(e.target); });
   document.addEventListener('input', (e) => {
     if (e.target.id === 'code') return syncPair();
-    if (e.target.id === 'q') return search(1); const s = M.sh; if (!s) return;
+    if (e.target.id === 'q') return search(1);
+    if (onFltDate(e.target)) return;
+    const s = M.sh; if (!s) return;
     if (e.target.id === 'far') { const v = e.target.value; if (v) s.mon = v.slice(0, 7); if (v) s.n === 'add' ? A.strip(v) : s.n === 'task' ? A.tday(v) : A.day(v); return; }
     if (e.target.id === 'ad') { addKeep(); words(); }
     if (s.n === 'task' && $('#tn') && s.ed) { s.ed.t = $('#tn').value; const g = $('#sheet [data-a=taskOk]'); if (g) g.disabled = !View.taskDirty(s.ed, s.ed0); }
@@ -390,7 +429,7 @@
     if (s.n === 'place' && $('#pl')) keep('place' + s.i, $('#pl').value);
   });
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') { if (M.sh) hide(); else if (M.tidyOpen) closeTidySheet(); }
+    if (e.key === 'Escape') { if (M.sh) hide(); else if (M.tidyOpen) closeTidySheet(); else if (M.flt.open) { M.flt.open = ''; syncFlt(); } }
     /* 改行キーで1件入る。漢字の変換を決めるための改行は、数えない。 */
     if (e.key === 'Enter' && M.pair && e.target.id === 'code' && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); A.pair(); }
     if (e.key === 'Enter' && M.sh?.n === 'add' && ['ad', 'who', 'what', 'amt'].includes(e.target.id) && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); const n = { who: '#what', what: '#amt' }[e.target.id]; n ? $(n).focus({ preventScroll: true }) : A.add(); }
@@ -428,6 +467,12 @@
   Fx.span($('#view'), () => (M.tab === '今日' && !M.sh && !M.tidyOpen && !M.pair && !M.install && !Stats.isOpen() && !$('#hi') ? M.span : ''), (v) => A.span(v));
   Fx.listBack?.($('#view'), () => M.tab === 'リスト' && !!M.list && !M.sh && !M.tidyOpen && !M.pair && !M.install && !Stats.isOpen() && !$('#hi'), () => A.list(''));
   Fx.longPress?.($('#view'), '.memo-row[data-id]', (id) => { if (M.tab === 'メモ' && !M.sh && !M.tidyOpen && !M.pair && !M.install && !Stats.isOpen() && !$('#hi')) A.pin(id); });
+  Fx.rowSwipe?.($('#view'), {
+    canRow: (r) => M.tab !== '精算' && !M.sh && !M.tidyOpen && !M.pair && !M.install && !Stats.isOpen() && !$('#hi') && !!find(r.dataset.id),
+    canDel: (id) => { const x = find(id); return !!(x && !x.rep); },
+    onDone: (id) => A.swipeDone(id),
+    onDel: (id) => A.del('', { dataset: { i: id } })
+  });
   $('#view').addEventListener('scroll', (e) => { if (e.target.className === 'reel') { clearTimeout(gliding); gliding = setTimeout(rested, 110); } }, true);
   /* 書いている途中にボタンを押しても、キーボードを閉じない（画面が上下に動かないように） */
 const writing = () => /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName) && $('#sheet').contains(document.activeElement), low = (t) => t.closest('#sheet.low') && !t.closest('input,textarea,label,[data-a=hide]');

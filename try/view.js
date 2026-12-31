@@ -6,9 +6,11 @@ window.View = (() => {
   const jst = (ms) => new Date(ms + 324e5), iso = (d) => d.toISOString().slice(0, 10);
   const dayOf = (ms) => iso(jst(ms)), hm = (ms) => { const d = jst(ms); return d.getUTCHours() + ':' + pad(d.getUTCMinutes()); };
   const atOf = (ms) => { const d = jst(ms); return `${iso(d)}T${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`; };
-  const M = { span: '今日', T: dayOf(Date.now()), items: [], evs: [], lists: [], ask: false, hist: [], tab: '今日', tidy: '遅延', tidyOpen: false, list: null, skip: [], sel: null, mode: 'one', all: false, sh: null, drafts: {}, offline: false, loading: true, at: 0, days: [], streak: null, peak: 0, open: new Set(), openLists: new Set(), pinOpen: false, tidySeen: [], peek: null, tells: [], ti: 0, back: [], front: null, waiting: 0, stop: '', app: false, pair: false, install: false, inst: false };
+  const M = { span: '今日', T: dayOf(Date.now()), items: [], evs: [], lists: [], ask: false, hist: [], tab: '今日', tidy: '遅延', tidyOpen: false, list: null, skip: [], sel: null, mode: 'one', all: false, sh: null, drafts: {}, offline: false, loading: true, at: 0, days: [], streak: null, peak: 0, open: new Set(), openLists: new Set(), pinOpen: false, tidySeen: [], peek: null, tells: [], ti: 0, back: [], front: null, waiting: 0, stop: '', app: false, pair: false, install: false, inst: false, flt: { open: '', on: false, span: '', from: '', to: '', list: '', st: '' } };
   const num = (s) => Date.parse(s + 'T00:00:00Z'), diff = (s) => Math.round((num(s) - num(M.T)) / 864e5), day = (n) => iso(new Date(num(M.T) + n * 864e5));
   const md = (s) => { const d = new Date(num(s)); return `${d.getUTCMonth() + 1}/${d.getUTCDate()}(${'日月火水木金土'[d.getUTCDay()]})`; };
+  const wcls = (w) => (w === 0 ? 'sun' : w === 6 ? 'sat' : '');
+  const mdH = (s) => { const d = new Date(num(s)), w = d.getUTCDay(), c = wcls(w), wd = '日月火水木金土'[w]; return `${d.getUTCMonth() + 1}/${d.getUTCDate()}(${c ? `<i class="wd ${c}">${wd}</i>` : wd})`; };
   const dn = (s) => ({ 0: '今日', 1: '明日' }[diff(s)] ?? md(s));
   const ic = (n) => `<svg class="i" aria-hidden="true"><use href="#i-${n}"/></svg>`, yen = (n) => (n == null ? '金額は未定' : n.toLocaleString('ja-JP') + '円');
   /* 知らせ {i 絵, a 結果, t どれのことか, x 添えること, w どこから→どこへ}。絵が日付なら、カレンダーの形にする。文だけなら、うまくいかなかった知らせ。 */
@@ -129,8 +131,8 @@ window.View = (() => {
     }).join('')}</ul>`;
   };
   const fin = () => M.items.filter((x) => x.done && x.where !== 'pay');
-  /** 今日の分：終わった数と、全部の数 */
-  const score = () => { const left = cnt(G.due()) + cnt(G.plan()), done = fin().length; return { left, done, all: left + done }; };
+  /** 今日の分：終わった数と、全部の数（今日タブの今日まで・やることの未完了を数える。やり残しカード分は含めない） */
+  const score = () => { const left = cnt(my().filter((x) => (x.due && x.due <= M.T) || (x.plan === M.T && !late(x)))), done = fin().length; return { left, done, all: left + done }; };
 
   /* ---- 精算の数え方。もらう分とはらう分は、混ぜずに両方見せる ---- */
   const sum = (a, d) => { const l = a.filter((x) => x.dir === d && !x.done); return { sum: l.reduce((t, x) => t + (x.amt || 0), 0), un: l.filter((x) => x.amt == null).length }; };
@@ -172,13 +174,65 @@ window.View = (() => {
     return out;
   };
 
+  const fltActive = (f = M.flt) => !!(f && ((f.span && (f.span !== 'range' || f.from || f.to)) || f.list || f.st));
+  const fltRange = (f = M.flt) => {
+    if (!f || !f.span) return null;
+    if (f.span === 'today') return [M.T, M.T];
+    if (f.span === 'week') { const w = new Date(num(M.T)).getUTCDay(); return [day(-w), day(6 - w)]; }
+    if (f.span === 'month') return [M.T.slice(0, 7) + '-01', iso(new Date(Date.UTC(+M.T.slice(0, 4), +M.T.slice(5, 7), 0)))];
+    if (f.span === 'range' && (f.from || f.to)) return f.from && f.to && f.from > f.to ? [f.to, f.from] : [f.from || '', f.to || ''];
+    return null;
+  };
+  const filterItems = (q = '', f = M.flt) => {
+    const k = String(q || '').trim().toLowerCase(), rng = fltRange(f);
+    const pool = f?.st === 'done' ? M.items.filter((x) => !!x.done) : f?.st === 'open' ? M.items.filter((x) => !x.done) : live();
+    return pool.filter((x) => {
+      if (x.where === 'pay') return false;
+      if (k && !x.t.toLowerCase().includes(k)) return false;
+      if (f?.list && x.where !== f.list) return false;
+      if (rng) {
+        const ds = [];
+        if (x.plan) ds.push(x.plan);
+        if (x.due) ds.push(x.due);
+        if (!ds.length && x.at) ds.push(x.at.slice(0, 10));
+        if (!ds.some((d) => (!rng[0] || d >= rng[0]) && (!rng[1] || d <= rng[1]))) return false;
+      }
+      return true;
+    });
+  };
+  const smd = (s) => `${+s.slice(5, 7)}/${+s.slice(8)}`;
+  const fltBarHtml = (f = M.flt) => {
+    const rng = fltRange(f);
+    const spOn = !!(f.span && (f.span !== 'range' || rng));
+    const spTxt = !spOn ? '期間' : f.span === 'today' ? '今日' : f.span === 'week' ? '今週' : f.span === 'month' ? '今月' : rng[0] && rng[1] ? (rng[0] === rng[1] ? smd(rng[0]) : `${smd(rng[0])}〜${smd(rng[1])}`) : rng[0] ? `${smd(rng[0])}〜` : `〜${smd(rng[1])}`;
+    const lsOn = !!f.list, lsTxt = lsOn ? name(f.list) : 'リスト';
+    const stOn = !!f.st, stTxt = f.st === 'open' ? '未完了' : f.st === 'done' ? '完了' : '状態';
+    return `<button type="button" class="qfb" data-a="flt" data-v="span" aria-pressed="${spOn}" aria-expanded="${f.open === 'span'}">${E(spTxt)}</button><button type="button" class="qfb" data-a="flt" data-v="list" aria-pressed="${lsOn}" aria-expanded="${f.open === 'list'}"${M.lists.length || lsOn ? '' : ' disabled'}>${E(lsTxt)}</button><button type="button" class="qfb" data-a="flt" data-v="st" aria-pressed="${stOn}" aria-expanded="${f.open === 'st'}">${E(stTxt)}</button>`;
+  };
+  const fltPopHtml = (f = M.flt) => {
+    if (f.open === 'span') {
+      const opts = [['today', '今日'], ['week', '今週'], ['month', '今月'], ['range', '日を指定']].map(([v, t]) => `<button type="button" class="qopt" data-a="fltOpt" data-f="span" data-v="${v}" aria-pressed="${f.span === v}">${t}</button>`).join('');
+      const range = f.span === 'range' ? `<div class="qrange"><input type="date" id="qf-from" aria-label="開始日" value="${E(f.from || '')}"><span>〜</span><input type="date" id="qf-to" aria-label="終了日" value="${E(f.to || '')}"></div>` : '';
+      return `<div class="qopts">${opts}</div>${range}`;
+    }
+    if (f.open === 'list') return `<div class="qopts">${M.lists.map((l) => `<button type="button" class="qopt" data-a="fltOpt" data-f="list" data-v="${E(l.i)}" aria-pressed="${f.list === l.i}">${E(l.n)}</button>`).join('')}</div>`;
+    if (f.open === 'st') return `<div class="qopts">${[['open', '未完了'], ['done', '完了']].map(([v, t]) => `<button type="button" class="qopt" data-a="fltOpt" data-f="st" data-v="${v}" aria-pressed="${f.st === v}">${t}</button>`).join('')}</div>`;
+    return '';
+  };
+  const qwrapHtml = (inView) => {
+    const f = M.flt, show = !!(f.on || f.open || fltActive(f));
+    const bar = `<div class="qflt"${show ? '' : ' hidden'}>${fltBarHtml(f)}</div>`;
+    const pop = `<div class="qpop"${f.open ? '' : ' hidden'}>${fltPopHtml(f)}</div>`;
+    const box = `<div class="qbox"><input type="search" id="q" aria-label="リストとタスクを探す" placeholder="検索" autocomplete="off"><button type="button" class="qclr" data-a="qclr" aria-label="検索を消す" hidden>${ic('x')}</button></div>`;
+    return `<div class="qwrap">${inView ? bar + pop + box : pop + bar + box}</div>`;
+  };
   const V = {
     メモ() {
       const blank = M.loading && !M.at, a = G['メモ'](), n = cnt(a);
       const head = top(`メモ${blank ? '' : `<span class="tidy-tot" aria-label="${n}件">${n}</span>`}`, '', '');
       if (blank) return head + '<div class="card"><div class="sk" style="width:62%"></div><div class="sk" style="width:44%"></div><div class="sk" style="width:55%"></div></div>';
       if (!a.length) return head + `<div id="res"></div><div id="ls">${none('メモはないモ〜〜', 'rest')}</div>`;
-      const memoDay = (d) => ({ 0: '今日', '-1': '昨日' }[diff(d)] ?? md(d));
+      const memoDayH = (d) => ({ 0: '今日', '-1': '昨日' }[diff(d)] ?? mdH(d));
       const memoTm = (x) => (x.at && x.at.length >= 16 ? x.at.slice(11, 16) : '');
       const memoRow = (x, inPin) => `<li class="row memo-row${x.done ? ' on' : ''}${x.pin ? ' pinned' : ''}" data-id="${E(x.id)}" data-memo="1">${chk(x, `${E(x.t)}を完了`)}<button class="b" data-a="sheet" data-v="task" data-i="${E(x.id)}"><span><span class="t">${E(x.t)}</span></span>${!inPin && x.pin ? `<span class="memo-pin" aria-label="固定済み">${ic('tack')}</span>` : ''}${memoTm(x) ? `<span class="memo-tm">${E(memoTm(x))}</span>` : ''}</button></li>`;
       const pinned = a.filter((x) => x.pin && (!x.done || x.hold)), pinCnt = cnt(pinned);
@@ -190,19 +244,20 @@ window.View = (() => {
         if (!groups.length || groups.at(-1).d !== d) groups.push({ d, items: [x] });
         else groups.at(-1).items.push(x);
       }
-      const body = groups.map((g) => `${g.d ? `<div class="memo-day">${E(memoDay(g.d))}</div>` : ''}<ul class="card">${g.items.map((x) => memoRow(x, 0)).join('')}</ul>`).join('');
+      const body = groups.map((g) => `${g.d ? `<div class="memo-day">${memoDayH(g.d)}</div>` : ''}<div class="memo-cards">${g.items.map((x) => `<ul class="card memo-card">${memoRow(x, 0)}</ul>`).join('')}</div>`).join('');
       return head + `<div id="res"></div><div id="ls">${pinBar + body}</div>`;
     },
     今日() {
       const ev = M.evs, { done } = score();
       const seg = `<div class="sw" style="--at:${M.span === '今日' ? 0 : 1}"><b></b>${['今日', 'これから'].map((k) => `<button data-a="span" data-v="${k}" aria-pressed="${k === M.span}">${k}</button>`).join('')}</div>`;
-      const date = `${+M.T.slice(5, 7)}/${+M.T.slice(8)} <small>${'日月火水木金土'[new Date(num(M.T)).getUTCDay()]}</small>`, blank = M.loading && !M.at;
+      const wd0 = new Date(num(M.T)).getUTCDay(), wc0 = wcls(wd0);
+      const date = `${+M.T.slice(5, 7)}/${+M.T.slice(8)} <small${wc0 ? ` class="${wc0}"` : ''}>${'日月火水木金土'[wd0]}</small>`, blank = M.loading && !M.at;
       const head = top(date, '', '', 1) + seg;
       if (blank) return head + '<div class="card"><div class="sk" style="width:62%"></div><div class="sk" style="width:44%"></div><div class="sk" style="width:55%"></div></div>';
       if (M.span !== '今日') {
         const soon = G.soon(), when = (x) => [x.due, x.plan].filter((v) => v && v > M.T).sort()[0];
         const days = [1, 2, 3, 4, 5, 6, 7].map((n) => { const d = day(n); return [n, d, soon.filter((x) => when(x) === d)]; }).filter((a) => a[2].length);
-        return head + (days.map(([n, d, t]) => `<section class="day"><h2>${n < 2 ? `明日<span>${md(d)}</span>` : md(d)}</h2><ul class="card">${t.map((x) => row(x, x.due === d ? `期限${x.time ? ' ' + x.time : ''}` : x.due ? `期限 ${dn(x.due)}` : '')).join('')}</ul></section>`).join('') || none('1週間、何もないモ〜〜', 'calm'));
+        return head + (days.map(([n, d, t]) => `<section class="day"><h2>${n < 2 ? `明日<span>${mdH(d)}</span>` : mdH(d)}</h2><ul class="card">${t.map((x) => row(x, x.due === d ? `期限${x.time ? ' ' + x.time : ''}` : x.due ? `期限 ${dn(x.due)}` : '')).join('')}</ul></section>`).join('') || none('1週間、何もないモ〜〜', 'calm'));
       }
       const dueList = my().filter((x) => x.due && x.due <= M.T).sort(by((x) => `${x.due} ${(x.time || '99').padStart(5, '0')}`)), planList = my().filter((x) => x.plan === M.T && !(x.due && x.due <= M.T) && !late(x)), rows = M.all ? planList : planList.slice(0, 7), e = ev.filter((x) => x.d === M.T && !past(x)), gone = ev.filter((x) => x.d === M.T && past(x)), lateCnt = cnt(G['遅延']()), overCnt = cnt(G['期限切れ']()), tidyRow = !lateCnt && overCnt ? `<li class="row p tidy-enter"><button class="b tidy-enter-btn" data-a="tidyOpen"><span class="ask">整理</span>${ic('r')}</button></li>` : '', leftoverCard = lateCnt ? `<button class="leftover" data-a="tidyOpen" data-v="遅延"><span>やり残し</span><span class="n">${lateCnt}件</span>${ic('r')}</button>` : '', f = fin().filter((x) => !x.hold).sort(by((x) => String(x.done).padStart(5, '0'))), nf = f.length + gone.length;
       return head + (e.length ? `<section><h2 class="sr">予定</h2>${evs(e)}</section>` : '') +
@@ -224,7 +279,7 @@ window.View = (() => {
         const items = live().filter((y) => y.where === l.i), activeCnt = cnt(items), op = M.openLists.has(l.i);
         return `<section class="card ls${op ? ' open' : ''}" data-card-key="ls-${E(l.i)}"><div class="pp-hd ls-hd"><button class="pp-toggle ls-toggle" data-a="lsOpen" data-v="${E(l.i)}" aria-expanded="${op}"><span class="pp-who-line"><span class="pp-name">${E(l.n)}</span><span class="pp-cnt">${activeCnt}件</span></span></button><button class="copy-btn ls-go" data-a="list" data-v="${E(l.i)}" aria-label="${E(l.n)}を開く">${ic('r')}</button></div>${op ? `<ul class="pp-items">${items.length ? items.map((x) => row(x)).join('') : '<li class="none" style="padding:16px">なし</li>'}</ul>` : ''}</section>`;
       }).join('');
-      return top('リスト', '', '') + backs() + `<input type="search" id="q" aria-label="リストとタスクを探す" placeholder="検索" autocomplete="off"><div id="res"></div><div id="ls">${tell()}<div class="list-groups">${groups}</div><button class="btn" style="margin-top:14px" data-a="sheet" data-v="newlist">新しいリスト</button></div>`;
+      return top('リスト', '', '') + backs() + qwrapHtml(1) + `<div id="res"></div><div id="ls">${tell()}<div class="list-groups">${groups}</div><button class="btn newlist-btn" style="margin-top:14px" data-a="sheet" data-v="newlist">新しいリスト</button></div>`;
     },
     精算() {
       const a = live().filter((x) => x.where === 'pay'), restPay = a.filter((x) => !x.who), at = (x) => (x.reg ? `${x.reg.slice(0, 4)}/${+x.reg.slice(5, 7)}/${+x.reg.slice(8)}` : '');
@@ -427,5 +482,5 @@ ${trip ? `<ul class="card" style="margin-top:20px">${[['行き', 'from'], ['帰�
     return { head, body: b };
   };
 
-  return { note, memo, M, V, S, G, E, tells, ic, cnt, rest, dueBadge, TIDY, tidyParts, kindOf, chips, pickCal, recentWho, gotRows, chain, hx, payText, kept, sub, pastDays, row, score, DIR, vx, season, streak, fin, live, late, find, name, day, dayOf, hm, atOf, md, dn, diff, yen, taskInit, taskDirty };
+  return { note, memo, M, V, S, G, E, tells, ic, cnt, rest, dueBadge, TIDY, tidyParts, kindOf, chips, pickCal, recentWho, gotRows, chain, hx, payText, kept, sub, pastDays, row, score, DIR, vx, season, streak, fin, live, late, find, name, day, dayOf, hm, atOf, md, dn, diff, yen, taskInit, taskDirty, fltActive, fltRange, filterItems, fltBarHtml, fltPopHtml, qwrapHtml };
 })();
