@@ -15,7 +15,10 @@ window.View = (() => {
   const note = (m, more) => {
     if (typeof m === 'string') { const k = m.indexOf('。'); m = { i: 'bad', a: k < 0 ? m : m.slice(0, k), t: k < 0 ? '' : m.slice(k + 1) }; }
     const s = [m.x && `<em>${E(m.x)}</em>`, m.t && E(m.t)].filter(Boolean).join('');
-    return `${pic2(m.i)}<span class="nt"><strong>${E(m.a)}</strong>${s ? `<small>${s}</small>` : ''}${m.w ? `<span class="way">${m.w}</span>` : ''}${more ? `<small class="mo">${E(more)}</small>` : ''}</span>`;
+    const head = m.w && !more
+      ? `<span class="nt1"><strong>${E(m.a)}</strong>${s ? `<small>${s}</small>` : ''}</span><span class="way">${m.w}</span>`
+      : `<strong>${E(m.a)}</strong>${s ? `<small>${s}</small>` : ''}${m.w ? `<span class="way">${m.w}</span>` : ''}`;
+    return `${pic2(m.i)}<span class="nt">${head}${more ? `<small class="mo">${E(more)}</small>` : ''}</span>`;
   };
   const name = (w) => ({ my: 'タスク', inbox: 'Inbox', pay: '精算' }[w] || (M.lists.find((l) => l.i === w) || {}).n || 'リスト');
   const DIR = { 請求: 'もらう', 支払い: 'はらう' };
@@ -40,6 +43,7 @@ window.View = (() => {
     '期限切れ': () => my().filter((x) => x.due && x.due < M.T && !(x.plan && (x.plan > M.T || (x.plan === M.T && !late(x))))).sort(by((x) => x.due))
   };
   const cnt = (a) => a.filter((x) => !x.done).length, TIDY = ['遅延', '期限切れ'], rest = () => TIDY.reduce((s, k) => s + cnt(G[k]()), 0);
+  const dueBadge = () => M.items.filter((x) => !x.done && x.where === 'my' && x.due && x.due <= M.T).length;
   const pastDays = (x) => {
     if (x.due && x.due < M.T) return { d: Math.max(1, -diff(x.due)), due: true };
     const l = late(x);
@@ -178,10 +182,11 @@ window.View = (() => {
         const days = [1, 2, 3, 4, 5, 6, 7].map((n) => { const d = day(n); return [n, d, soon.filter((x) => when(x) === d)]; }).filter((a) => a[2].length);
         return head + (days.map(([n, d, t]) => `<section class="day"><h2>${n < 2 ? `明日<span>${md(d)}</span>` : md(d)}</h2><ul class="card">${t.map((x) => row(x, x.due === d ? `期限${x.time ? ' ' + x.time : ''}` : x.due ? `期限 ${dn(x.due)}` : '')).join('')}</ul></section>`).join('') || none('1週間、何もないモ〜〜', 'calm'));
       }
-      const todo = G.due().concat(G.plan()), rows = M.all ? todo : todo.slice(0, 7), e = ev.filter((x) => x.d === M.T && !past(x)), gone = ev.filter((x) => x.d === M.T && past(x)), old = G['期限切れ'](), lateList = G['遅延'](), pastList = old.concat(lateList), tot = rest(), tidyRow = tot ? `<li class="row p tidy-enter"><button class="b tidy-enter-btn" data-a="tidyOpen"><span class="ask">整理</span><span class="n" aria-label="残り${tot}件">${tot}</span>${ic('r')}</button></li>` : '', f = fin().filter((x) => !x.hold).sort(by((x) => String(x.done).padStart(5, '0'))), nf = f.length + gone.length;
+      const dueList = G.due(), planList = G.plan(), rows = M.all ? planList : planList.slice(0, 7), e = ev.filter((x) => x.d === M.T && !past(x)), gone = ev.filter((x) => x.d === M.T && past(x)), old = G['期限切れ'](), lateList = G['遅延'](), pastList = old.concat(lateList), tot = rest(), tidyRow = tot ? `<li class="row p tidy-enter"><button class="b tidy-enter-btn" data-a="tidyOpen"><span class="ask">整理</span><span class="n" aria-label="残り${tot}件">${tot}</span>${ic('r')}</button></li>` : '', f = fin().filter((x) => !x.hold).sort(by((x) => String(x.done).padStart(5, '0'))), nf = f.length + gone.length;
       return head + (e.length ? `<section><h2 class="sr">予定</h2>${evs(e)}</section>` : '') +
         (pastList.length || tidyRow ? `<section class="past"><h2 class="sr">${pastList.length ? '期限切れ・やる日を過ぎたもの' : '整理'}</h2><ul class="card">${pastList.map((x) => row(x)).join('')}${tidyRow}</ul></section>` : '') +
-        `<section class="todo"><h2 class="sr">やること</h2>${todo.length ? `<ul class="card">${rows.map((x) => row(x)).join('')}${todo.length > rows.length ? `<li class="row p"><button class="b" data-a="all"><span class="ask">残り${todo.length - rows.length}件を表示</span></button></li>` : ''}</ul>` : none(done ? 'おつかれさまだモ〜〜' : '何もないモ〜〜', done ? 'joy' : 'calm')}</section>` +
+        (dueList.length ? `<section class="due"><h2 class="sr">今日まで</h2><ul class="card">${dueList.map((x) => row(x)).join('')}</ul></section>` : '') +
+        (planList.length || !dueList.length ? `<section class="todo"><h2 class="sr">やること</h2>${planList.length ? `<ul class="card">${rows.map((x) => row(x)).join('')}${planList.length > rows.length ? `<li class="row p"><button class="b" data-a="all"><span class="ask">残り${planList.length - rows.length}件を表示</span></button></li>` : ''}</ul>` : none(done ? 'おつかれさまだモ〜〜' : '何もないモ〜〜', done ? 'joy' : 'calm')}</section>` : '') +
         (nf ? `<details class="card gap"><summary><span>終わったもの</span><span class="n" style="flex:none">${nf}</span>${ic('r')}</summary>${gone.length ? evs(gone, 1) : ''}<ul>${f.map((x) => row(x, '')).join('')}</ul></details>` : '');
     },
     整理() {
@@ -370,7 +375,7 @@ ${trip ? `<ul class="card" style="margin-top:20px">${[['行き', 'from'], ['帰�
     if (mode === 'one' && peekIdx >= 0 && M.tidySeen[peekIdx]) {
       const ps = M.tidySeen[peekIdx], cur = find(ps.id), titleTxt = cur ? cur.t : ps.t, metaTxt = cur ? sub(cur, 0, 1) : ps.meta;
       const stTxt = !cur ? '削除済み' : cur.done ? '完了' : cur.where === 'my' ? (cur.plan ? dn(cur.plan) : 'タスク') : name(cur.where);
-      b = `<div class="deck"><div class="card one peek"><div class="mid"><div class="peek-bar"><span>前のカード</span></div><div class="ttl"><p class="big${titleTxt.length > 28 ? ' long' : ''}">${E(titleTxt)}</p>${metaTxt ? `<p class="meta" style="font-size:16px">${metaTxt}</p>` : ''}<p class="meta" style="margin-top:8px">${E(stTxt)}</p></div><div class="g2 act" style="margin-top:24px">${canBack ? `<button class="btn" data-a="tidyBack">さらに前</button>` : '<span></span>'}<button class="btn go" data-a="tidyPeekEnd">今のカードへ</button></div></div></div></div>`;
+      b = `<div class="deck"><div class="card one peek"><div class="mid"><div class="peek-bar"><span>前のカード</span></div><div class="ttl"><p class="big${titleTxt.length > 28 ? ' long' : ''}">${E(titleTxt)}</p>${metaTxt ? `<p class="meta" style="font-size:16px">${metaTxt}</p>` : ''}<p class="meta" style="margin-top:8px">${E(stTxt)}</p></div><div class="g2 act one-acts">${canBack ? `<button class="btn" data-a="tidyBack">さらに前</button>` : '<span></span>'}<button class="btn go" data-a="tidyPeekEnd">今のカードへ</button></div></div></div></div>`;
     } else if (!q.length) b = M.loading && !M.at ? none('読んでいるモ〜〜') : none(tidy + 'はないモ〜〜', 'rest');
     else if (mode === 'one' && q.every((y) => skip.includes(y.id) && y.id !== M.front)) {
       const to = TIDY.slice(TIDY.indexOf(tidy) + 1).concat(TIDY).find((k) => k !== tidy && G[k]().some((y) => !y.done && !skip.includes(y.id)));
@@ -379,11 +384,11 @@ ${trip ? `<ul class="card" style="margin-top:20px">${[['行き', 'from'], ['帰�
       const x = [...q.filter((y) => y.id === M.front), ...q.filter((y) => !skip.includes(y.id)), ...skip.map((i) => q.find((y) => y.id === i)).filter(Boolean)][0], u = sub(x, 0, 1), id = E(x.id);
       const nx = [...q.filter((y) => !skip.includes(y.id)), ...skip.map((i) => q.find((y) => y.id === i)).filter(Boolean)].find((y) => y !== x);
       const toMemo = tidy === '遅延' && !x.rep;
-      b = `<div class="deck"><div class="card one" data-tidy-id="${id}"><div class="mid"><div class="ttl"><p class="big${x.t.length > 28 ? ' long' : ''}">${E(x.t)}</p>${u ? `<p class="meta" style="font-size:16px">${u}</p>` : ''}</div>${dates(x.id)}${tidy === '期限切れ' && !x.kl && !x.rep ? `<p class="or">または</p><button class="btn ls" data-a="sheet" data-v="ddate" data-i="${id}">${ic('cal')}期限を延ばす</button>` : ''}<div class="${toMemo ? 'g4' : 'g3'} act">${toMemo ? `<button class="btn" data-a="plan" data-f="plan" data-i="${id}" data-v="">メモ</button>` : ''}<button class="btn" data-a="done" data-v="${id}">完了</button><button class="btn" data-a="skip" data-i="${id}">スキップ</button><button class="btn del" data-a="del" data-i="${id}"${x.rep ? ' disabled' : ''}>削除</button></div></div></div>${nx ? `<div class="card next" aria-hidden="true"><p class="big">${E(nx.t)}</p></div>` : ''}</div>`;
+      b = `<div class="deck"><div class="card one" data-tidy-id="${id}"><div class="mid"><div class="ttl"><p class="big${x.t.length > 28 ? ' long' : ''}">${E(x.t)}</p>${u ? `<p class="meta" style="font-size:16px">${u}</p>` : ''}</div><div class="one-acts">${dates(x.id)}${tidy === '期限切れ' && !x.kl && !x.rep ? `<p class="or">または</p><button class="btn ls" data-a="sheet" data-v="ddate" data-i="${id}">${ic('cal')}期限を延ばす</button>` : ''}<div class="${toMemo ? 'g4' : 'g3'} act">${toMemo ? `<button class="btn" data-a="plan" data-f="plan" data-i="${id}" data-v="">メモ</button>` : ''}<button class="btn" data-a="done" data-v="${id}">完了</button><button class="btn" data-a="skip" data-i="${id}">スキップ</button><button class="btn del" data-a="del" data-i="${id}"${x.rep ? ' disabled' : ''}>削除</button></div></div></div></div>${nx ? `<div class="card next" aria-hidden="true"><p class="big">${E(nx.t)}</p></div>` : ''}</div>`;
     } else b = `<ul class="card">${q.map((x) => (sel ? `<li class="row pick${sel.has(x.id) ? ' on' : ''}"><button class="b" style="padding-left:0" data-a="tick" data-v="${E(x.id)}" aria-pressed="${sel.has(x.id)}"><span class="chk" style="flex:none"><i>${ic('ok')}</i></span><span style="flex:1;overflow-wrap:anywhere">${E(x.t)}${sub(x) ? `<small>${sub(x)}</small>` : ''}</span></button></li>` : row(x))).join('')}</ul>`;
     const head = top(`整理${M.at ? `<span class="tidy-tot" aria-label="残り${tot}件">${tot}</span>` : ''}`, '', '', 0, sw) + (M.at && M.peak ? gauge(M.peak - tot, M.peak, `整理の進み。あと${tot}件`) : '') + `<div class="stk">${seg}${bar}</div>`;
     return { head, body: b };
   };
 
-  return { note, memo, M, V, S, G, E, tells, ic, cnt, rest, TIDY, tidyParts, kindOf, chips, pickCal, recentWho, gotRows, chain, hx, payText, kept, sub, pastDays, row, score, DIR, vx, season, streak, fin, live, late, find, name, day, dayOf, hm, md, dn, diff, yen };
+  return { note, memo, M, V, S, G, E, tells, ic, cnt, rest, dueBadge, TIDY, tidyParts, kindOf, chips, pickCal, recentWho, gotRows, chain, hx, payText, kept, sub, pastDays, row, score, DIR, vx, season, streak, fin, live, late, find, name, day, dayOf, hm, md, dn, diff, yen };
 })();

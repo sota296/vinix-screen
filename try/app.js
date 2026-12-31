@@ -1,6 +1,6 @@
 /* 1枚画面の動き（SPEC-006）。すべての変更は op() を通り、先に画面を変えてから保存する。 */
 (() => {
-  const { note, M, V, S, G, E, ic, cnt, rest, TIDY, tidyParts, kindOf, chips, pickCal, gotRows, chain, hx, payText, kept, tells, sub, row, score, DIR, vx, streak, fin, live, late, find, name, day, dayOf, hm, md, dn, diff, yen } = View;
+  const { note, M, V, S, G, E, ic, cnt, rest, dueBadge, TIDY, tidyParts, kindOf, chips, pickCal, gotRows, chain, hx, payText, kept, tells, sub, row, score, DIR, vx, streak, fin, live, late, find, name, day, dayOf, hm, md, dn, diff, yen } = View;
   const $ = (s) => document.querySelector(s), clone = (o) => JSON.parse(JSON.stringify(o));
   let told = Net.read('told', []), back, tidyBackEl, tId, loadedAt = 0, reading = 0, want = false;
   M.drafts = Net.read('draft', {}); M.inst = !!Net.read('inst', 0);
@@ -177,7 +177,17 @@
     const nav = $('nav'), tabs = ['メモ', '今日', 'リスト', '精算'];
     if (!nav.firstChild) nav.innerHTML = '<b></b>' + ['memo', 'today', 'list', 'yen'].map((i, k) => `<button data-a="tab" data-v="${tabs[k]}">${ic(i)}${tabs[k]}</button>`).join('');
     nav.style.setProperty('--at', tabs.indexOf(M.tab));
-    nav.querySelectorAll('button').forEach((x) => (x.dataset.v === M.tab ? x.setAttribute('aria-current', 'page') : x.removeAttribute('aria-current')));
+    nav.querySelectorAll('button').forEach((x) => {
+      x.dataset.v === M.tab ? x.setAttribute('aria-current', 'page') : x.removeAttribute('aria-current');
+      if (x.dataset.v === '今日') {
+        const n = dueBadge?.() || 0;
+        let em = x.querySelector?.('em');
+        if (n > 0) {
+          if (!em) { em = document.createElement('em'); x.append(em); }
+          em.textContent = String(n);
+        } else if (em) em.remove();
+      }
+    });
     v.querySelectorAll('.chk input').forEach((x) => { x.checked = !!find(x.dataset.v)?.done; });
     const cs = [...document.querySelectorAll((M.tidyOpen ? '#tidy-head .seg span,' : '') + '#view .money-net [data-n]')], old = nums; nums = {};
     cs.forEach((e) => { const k = e.closest('#tidy-head') ? 'tidy' + [...e.closest('.seg').querySelectorAll('span')].indexOf(e) : M.tab + [...e.closest('.money-net').querySelectorAll('[data-n]')].indexOf(e), x = nums[k] = +(e.dataset.n ?? e.textContent), o = old[k]; if (o === undefined || o === x) return; e.dataset.n ? Fx.roll(e, o, x, (n) => (n > 0 ? '+' : n < 0 ? '−' : '') + yen(Math.abs(n))) : Fx.pop(e); });
