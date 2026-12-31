@@ -390,7 +390,7 @@ window.View = (() => {
         ? `<span class="lab">リスト</span><div class="tm-lists">${M.lists.map((l) => `<button class="btn tm-chip" data-a="tlist" data-v="${E(l.i)}" aria-pressed="${ed.list === l.i}">${E(l.n)}</button>`).join('')}<button class="btn tm-chip tm-new" data-a="sheet" data-v="newlist" data-i="${id}">新しいリスト</button></div>`
         : '';
       const canMemoAct = !x.done && !x.rep && !x.kl && isMemoItem(x);
-      const archBtn = canMemoAct && (isArchItem(x) || !x.pin) ? `<button class="btn tm-arch" data-a="archive" data-v="${id}">${isArchItem(x) ? 'メモに戻す' : 'アーカイブ'}</button>` : '';
+      const archBtn = canMemoAct && !isArchItem(x) && !x.pin ? `<button class="btn tm-arch" data-a="archive" data-v="${id}">アーカイブ</button>` : '';
       const delBtn = canMemoAct ? `<button class="btn del tm-del" data-a="del" data-i="${id}">削除</button>` : '';
       const foot = `<div class="foot tm-foot">${archBtn || delBtn ? `<div class="tm-acts">${archBtn}${delBtn}</div>` : ''}<button class="send" data-a="taskOk" aria-label="確定"${dirty ? '' : ' disabled'}>${ic('up')}</button></div>`;
       return [head, `${u && (why || late(x) || x.due < M.T) ? `<p class="meta" style="font-size:15px">${u}</p>` : ''}${planRow}${planCal}${dueSec}${listSec}${err}${foot}`];

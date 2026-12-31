@@ -437,13 +437,14 @@ h2 .who{font-size:20px;font-weight:700;color:var(--ink);overflow:hidden;text-ove
 .memo-pin{flex:none;display:inline-flex;align-items:center;color:var(--go)}.memo-pin svg.i{width:14px;height:14px;stroke-width:2.2;color:var(--go)}
 /* 曜日の色（見出しの日付だけ） */
 .wd{font-style:normal}.sat,.top h1 small.sat{color:light-dark(#1769c2,#7bb8ff)}.sun,.top h1 small.sun{color:var(--red)}
-/* 行を払う操作（右=完了・左=アーカイブまたは削除） */
+/* 行を払う操作（右=完了・左=アーカイブ/メモに戻す/削除） */
 .row.swiping>.chk,.row.swiping>.b,.row.sw-out>.chk,.row.sw-out>.b{position:relative;z-index:1;background:var(--card)}
 .due-card .row.swiping>.chk,.due-card .row.swiping>.b,.due-card .row.sw-out>.chk,.due-card .row.sw-out>.b{background:var(--due-bg)}
 .row.swiping::before,.row.sw-out::before{opacity:0}
 .sw-bg{position:absolute;inset:0;z-index:0;display:flex;align-items:center;padding:0 20px;color:#fff;pointer-events:none}
 .sw-bg.sw-ok{justify-content:flex-start;background:var(--go);color:var(--ongo)}
 .sw-bg.sw-arch{justify-content:flex-end;background:light-dark(#5f6470,#4e535e);color:#fff}
+.sw-bg.sw-unarch{justify-content:flex-end;background:light-dark(#1769c2,#3b82f6);color:#fff}
 .sw-bg.sw-del{justify-content:flex-end;background:var(--red);color:#fff}
 .sw-bg svg.i{width:22px;height:22px;stroke-width:2.6;color:inherit;transition:transform .16s cubic-bezier(.3,1.7,.5,1)}
 .sw-bg.hit svg.i{transform:scale(1.22)}
@@ -539,15 +540,15 @@ h2 .who{font-size:20px;font-weight:700;color:var(--ink);overflow:hidden;text-ove
 <symbol id="i-book" viewBox="0 0 24 24"><path d="M12 6c-2-1.5-5-2-8-1.5v13c3-.5 6 0 8 1.5m0-13c2-1.5 5-2 8-1.5v13c-3-.5-6 0-8 1.5M12 6v13"/></symbol>
 <symbol id="i-tabs" viewBox="0 0 24 24"><rect x="4" y="8" width="11" height="11" rx="2.5"/><path d="M9 8V6.5A2.5 2.5 0 0 1 11.5 4H17.5A2.5 2.5 0 0 1 20 6.5V12.5A2.5 2.5 0 0 1 17.5 15H15"/></symbol>
 </defs></svg>
-<script src="config.js?v=54b6f1e5"></script>
-<script src="net.js?v=54b6f1e5"></script>
-<script src="view.js?v=54b6f1e5"></script>
-<script src="fx.js?v=54b6f1e5"></script>
-<script src="guide.js?v=54b6f1e5"></script>
-<script src="stats-view.js?v=54b6f1e5"></script>
-<script src="stats.js?v=54b6f1e5"></script>
-<script src="app-actions.js?v=54b6f1e5"></script>
-<script src="app.js?v=54b6f1e5"></script>
-<script src="trial.js?v=54b6f1e5"></script>
+<script src="config.js?v=0b67b9e9"></script>
+<script src="net.js?v=0b67b9e9"></script>
+<script src="view.js?v=0b67b9e9"></script>
+<script src="fx.js?v=0b67b9e9"></script>
+<script src="guide.js?v=0b67b9e9"></script>
+<script src="stats-view.js?v=0b67b9e9"></script>
+<script src="stats.js?v=0b67b9e9"></script>
+<script src="app-actions.js?v=0b67b9e9"></script>
+<script src="app.js?v=0b67b9e9"></script>
+<script src="trial.js?v=0b67b9e9"></script>
 </body>
 </html>

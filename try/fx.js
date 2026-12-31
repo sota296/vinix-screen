@@ -233,7 +233,7 @@ window.Fx = (() => {
       root.addEventListener('click', (e) => { if (eat) { eat = false; clearTimeout(eatT); e.stopPropagation(); e.preventDefault(); } }, true);
       root.addEventListener('contextmenu', (e) => { if (e.target.closest?.(selector)) e.preventDefault(); });
     },
-    /** 行を左右に払う（右=完了・左=アーカイブまたは削除）。確定距離は左右同じ。消えた後は残りの行がなめらかに詰まる。 */
+    /** 行を左右に払う（右=完了・左=アーカイブ/メモに戻す/削除）。確定距離は左右同じ。消えた後は残りの行がなめらかに詰まる。 */
     rowSwipe(root, opts) {
       let st = null, eat = false;
       const cleanup = (s) => {
@@ -251,7 +251,7 @@ window.Fx = (() => {
       const collapseAndRun = (s, dir, mode) => {
         const act = () => {
           if (dir > 0) opts.onDone(s.id);
-          else if (mode === 'archive' && opts.onArchive) opts.onArchive(s.id);
+          else if ((mode === 'archive' || mode === 'unarchive') && opts.onArchive) opts.onArchive(s.id);
           else opts.onDel(s.id);
         };
         s.row.classList?.remove?.('swiping'); s.row.classList?.add?.('sw-out');
@@ -302,8 +302,8 @@ window.Fx = (() => {
           const nextMode = d > 0 ? 'ok' : mode;
           if (d !== st.dir || nextMode !== st.mode) {
             st.dir = d; st.mode = nextMode;
-            const cls = nextMode === 'ok' ? 'sw-ok' : nextMode === 'archive' ? 'sw-arch' : 'sw-del';
-            const ico = nextMode === 'ok' ? '#i-ok' : nextMode === 'archive' ? '#i-arch' : '#i-del';
+            const cls = nextMode === 'ok' ? 'sw-ok' : nextMode === 'archive' ? 'sw-arch' : nextMode === 'unarchive' ? 'sw-unarch' : 'sw-del';
+            const ico = nextMode === 'ok' ? '#i-ok' : nextMode === 'archive' ? '#i-arch' : nextMode === 'unarchive' ? '#i-undo' : '#i-del';
             st.bg.className = 'sw-bg ' + cls;
             st.bg.innerHTML = `<svg class="i"><use href="${ico}"/></svg>`;
           }

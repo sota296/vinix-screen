@@ -478,7 +478,8 @@
     canRow: (r) => M.tab !== '精算' && !M.sh && !M.tidyOpen && !M.pair && !M.install && !Stats.isOpen() && !$('#hi') && !!find(r.dataset.id),
     leftMode: (id, r) => {
       const x = find(id); if (!x || x.rep) return '';
-      if (M.tab === 'メモ' && M.memoView !== 'アーカイブ') return !x.bad && !x.kl && !x.pin && !r?.closest?.('.pin-bar') ? 'archive' : '';
+      if (M.tab === 'メモ' && M.memoView === 'アーカイブ') return !x.bad && !x.kl && x.arch ? 'unarchive' : '';
+      if (M.tab === 'メモ') return !x.bad && !x.kl && !x.pin && !r?.closest?.('.pin-bar') ? 'archive' : '';
       return 'del';
     },
     onDone: (id) => A.swipeDone(id),
