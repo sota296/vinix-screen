@@ -315,7 +315,7 @@ window.Stats = (() => {
   /** 朝の出迎え：その日はじめて開いたときだけ（URL指定の用事画面では出さない）。触って閉じるまで、読み直しても出す。 */
   const greet = (u0, goal, wait) => {
     const t = View.M.T, lastOpen = Net.read('lastOpen', ''), open = Net.read('greetOpen', '') === t;
-    if (Net.read('greet', '') === t || (u0 && !open) || goal.place || goal.add || goal.guide || (goal.tab && goal.tab !== '今日')) { Net.write('lastOpen', t); return; }
+    if (Net.read('greet', '') === t || (u0 && !open) || goal.place || goal.add || goal.guide || goal.tidy || (goal.tab && goal.tab !== '今日')) { Net.write('lastOpen', t); return; }
     Net.write('greetOpen', t);
     const hi = document.createElement('button'); hi.id = 'hi'; $('#phone').append(hi);
     const show = () => {

@@ -2,7 +2,7 @@
 window.AppActions = (() => {
   const create = (ctx) => {
     const { M, G, E, ic, cnt, TIDY, kindOf, gotRows, chain, payText, score, DIR, streak, find, name, late, hm, md, dn, diff, yen } = View;
-    const { $, clone, keep, uid, PLACE, snap, load, applyLoad, loadEvents, enterPair, draw, hush, toast, UN, ALL, drawSheet, reguide, open, hide, field, lot, many, addKeep, line, words, bad, form, fill, keepUi } = ctx;
+    const { $, clone, keep, uid, PLACE, snap, load, applyLoad, loadEvents, enterPair, draw, hush, toast, UN, ALL, drawSheet, reguide, open, hide, openTidySheet, closeTidySheet, field, lot, many, addKeep, line, words, bad, form, fill, keepUi } = ctx;
     let again = null, lock = 0, pos = {}, redo = null, codeTimer = 0, pairing = false;
     const SERVER_ERR = new Set(['auth', 'busy', 'stopped', 'bad', 'error']);
     const stopCode = () => { clearTimeout(codeTimer); codeTimer = 0; };
@@ -43,7 +43,7 @@ window.AppActions = (() => {
     const now = (ids) => ids.map((id) => { const x = M.items.find((y) => y.id === id); return [id, x ? clone(x) : null]; });
     const stopped = () => { if (!M.offline && !M.stop) return false; if (M.sh && $('#er')) bad('つながらなくて、入れられなかったモ〜〜。書いたものは残っています。'); else { if (M.sh) hide(); toast('つながらなくて、変えられなかったモ〜〜'); } draw(); return true; };
     const recordSeen = (ids) => {
-      if (M.tab !== '整理' || M.mode !== 'one' || !ids?.length) return;
+      if (!M.tidyOpen || M.mode !== 'one' || !ids?.length) return;
       M.peek = null;
       const id = ids[0], x = find(id);
       if (!x) return;
@@ -53,7 +53,7 @@ window.AppActions = (() => {
     const op = (msg, ids, fn, extra, where = 'right', stay = false) => {
       if (stopped()) return false;
       if (!stay && ids.length === 1) recordSeen(ids);
-      const b = now(ids), had = new Set(M.items.map((x) => x.id)), one = M.sh || (M.tab === '整理' && M.mode === 'one');
+      const b = now(ids), had = new Set(M.items.map((x) => x.id)), one = M.sh || (M.tidyOpen && M.mode === 'one');
       fn();
       if (M.sel) M.sel = null; if (ids.length === 1) keep('task' + ids[0]);
       M.items.forEach((x) => had.has(x.id) || b.push([x.id, null]));
@@ -63,7 +63,7 @@ window.AppActions = (() => {
       Net.push([].concat(extra || []).concat(ids.flatMap((id, n) => change(id, b[n][1], M.items.find((x) => x.id === id)))));
       const next = extra && !ids.length ? () => {} : Fx.card(where); M.front = null; // 追加は、後ろの札を動かさない
       if (!b.length) M.hist.shift(); // 新しいリストだけのときは、戻すものがない
-      Stats.dirty(); snap(); draw(); if (!stay) toast(msg, b.length ? UN : ''); if (one && M.tab === '整理') { if (!stay) Fx.buzz(10); next(); if (where === 'right' && !extra) { if (!cnt(G[M.tidy]())) Fx.party(); } }
+      Stats.dirty(); snap(); draw(); if (!stay) toast(msg, b.length ? UN : ''); if (one && M.tidyOpen) { if (!stay) Fx.buzz(10); next(); if (where === 'right' && !extra) { if (!cnt(G[M.tidy]())) Fx.party(); } }
       if (one && !stay) lock = performance.now() + 450; // 画面が入れかわった直後は、二度押しを受けない
       return true;
     };
@@ -84,7 +84,7 @@ window.AppActions = (() => {
       for (const f of [(q) => (q.done ? '完了' : '未完了'), at, dl, ...(n < 2 ? [(q) => (q.where === 'pay' ? [DIR[q.dir], q.amt == null ? '未定' : yen(q.amt)].join(' ') : q.t)] : [])]) if (all(f)) return say('元に戻した', arrow(f));
       return say('元に戻した');
     };
-    const toast2 = (n, b) => toast(n, b, M.tab === '整理' && M.mode === 'one' ? 5000 : 8000);
+    const toast2 = (n, b) => toast(n, b, M.tidyOpen && M.mode === 'one' ? 5000 : 8000);
     /** 戻したのを取り消す。次に何かを変えるまで、直前の1回だけ。 */
     const redoIt = () => {
       const r = M.redo; if (!r) return hush(); if (stopped()) return; M.redo = null; const b = now(r.a.map((q) => q[0])); restore(r.a); r.l.forEach((g) => { if (g.skip) M.skip.push(g.skip); });
@@ -96,16 +96,17 @@ window.AppActions = (() => {
       const c = lot ? [...new Set(M.hist.flatMap((x, j) => (x.g === h.g ? chain(j) : [])))] : chain(k);
       if (c.length > 1 && !lot && e?.dataset.f !== 'all') { M.sh.open = M.sh.open === k ? -1 : k; const y = $('#sheet').scrollTop; drawSheet(1); $('#sheet').scrollTop = y; return; }
       if (stopped()) return;
-      const seen = new Set([...document.querySelectorAll('#view [data-id]')].map((x) => x.dataset.id)), ids = h.skip ? [h.skip] : h.b.map((q) => q[0]), { l, a, z } = roll(c);
+      const seen = new Set([...document.querySelectorAll('#view [data-id], #tidy-body [data-id]')].map((x) => x.dataset.id)), ids = h.skip ? [h.skip] : h.b.map((q) => q[0]), { l, a, z } = roll(c);
       const say = told2(a.map((q, n) => [q[1], z[n][1]]), h.skip && l.length < 2 ? find(h.skip) : null);
       const hn = h.n || { i: 'undo', a: h.t, t: '' }; M.redo = { n: l.length > 1 ? { ...hn, t: `${hn.t} など${l.length}つ` } : hn, l, a };
       /* 整理では、戻した札をいちばん前に出し、出ていった方から帰らせる */
-      const at = M.tab === '整理' && M.mode === 'one' && [M.tidy, ...TIDY].find((k) => G[k]().some((x) => x.id === ids[0] && !x.done)); if (at) { M.tidy = at; M.front = ids[0]; }
-      if (M.sh) hide(); draw(); if (at) Fx.back(h.way); else Fx.home(ids.filter((i) => !seen.has(i)).map((i) => $(`#view [data-id="${CSS.escape(i)}"]`)));
+      const at = M.tidyOpen && M.mode === 'one' && [M.tidy, ...TIDY].find((k) => G[k]().some((x) => x.id === ids[0] && !x.done)); if (at) { M.tidy = at; M.front = ids[0]; }
+      const rowSel = (i) => $(M.tidyOpen ? `#tidy-body [data-id="${CSS.escape(i)}"]` : `#view [data-id="${CSS.escape(i)}"]`);
+      if (M.sh) hide(); draw(); if (at) Fx.back(h.way); else Fx.home(ids.filter((i) => !seen.has(i)).map(rowSel));
       again = l.length > 1 ? null : h.form;
       const b1 = again ? '<button data-a="again">書き直す</button>' : '<button data-a="redo">戻さない</button>';
       const b2 = M.hist.length ? '<button data-a="undo" data-v="0">元に戻す</button>' : '';
-      toast2(say, b2 ? [b1, b2] : b1); Fx.glow(ids.map((i) => $(`#view [data-id="${CSS.escape(i)}"]`)));
+      toast2(say, b2 ? [b1, b2] : b1); Fx.glow(ids.map(rowSel));
     };
 
     /* 書きかけの名前や期限は、ほかのボタンを押したときも一緒に保存する */
@@ -130,9 +131,9 @@ window.AppActions = (() => {
     const finish = (a) => {
       a = a.filter(find); if (!a.length) return draw();
       const xs = a.map(find), left = score().left, wasOn = streak().on, pay = xs[0].where === 'pay', h0 = M.hist[0], m = h0?.run === true && !pay && !$('#toast').hidden && performance.now() - h0.at < 8000;
-      if (!op({ i: 'ok', a: pay ? '精算済み' : xs.length > 1 ? `${xs.length}件完了` : '完了', t: xs.length > 1 ? xs.map(title).join('、') : nm(a) }, a, () => xs.forEach((x) => { if (a.length === 1) take(x); x.done = hm(Date.now()); if (M.mode !== 'one' || M.tab !== '整理') x.hold = true; }), undefined, 'right')) return;
-      if (M.tab !== '整理' || M.mode !== 'one') { const r = a.map((i) => $(`#view [data-id="${CSS.escape(i)}"]`)), n = Fx.win(); r.forEach((e) => Fx.done(e, n)); }
-      if (!pay && M.tab === '今日' && left && !score().left) setTimeout(party, 650);
+      if (!op({ i: 'ok', a: pay ? '精算済み' : xs.length > 1 ? `${xs.length}件完了` : '完了', t: xs.length > 1 ? xs.map(title).join('、') : nm(a) }, a, () => xs.forEach((x) => { if (a.length === 1) take(x); x.done = hm(Date.now()); if (M.mode !== 'one' || !M.tidyOpen) x.hold = true; }), undefined, 'right')) return;
+      if (!M.tidyOpen || M.mode !== 'one') { const r = a.map((i) => $(M.tidyOpen ? `#tidy-body [data-id="${CSS.escape(i)}"]` : `#view [data-id="${CSS.escape(i)}"]`)), n = Fx.win(); r.forEach((e) => Fx.done(e, n)); }
+      if (!pay && M.tab === '今日' && !M.tidyOpen && left && !score().left) setTimeout(party, 650);
       else if (!pay && !wasOn && streak().on && Stats.isMilestone(streak().n)) setTimeout(() => Stats.cheer(`${streak().n}日連続モ〜〜！`, 'joy'), 650);
       const h = M.hist[0]; h.run = !pay; h.at = performance.now();
       h.g = m ? h0.g : uid(); if (m) { snap(); toast({ i: 'ok', a: `${many(h.g)}件完了`, t: lot(h.g) }, ALL); }
@@ -173,10 +174,11 @@ window.AppActions = (() => {
 
     const A = {
       stats() { Stats.open(); },
-      tab(v) { const same = M.tab === v; if (!same && M.tab === 'リスト') M.back = []; const o = ['今日', '整理', 'リスト', '精算'], dir = Math.sign(o.indexOf(v) - o.indexOf(M.tab)); pos[M.tab] = $('#view').scrollTop; M.tab = v; M.list = null; M.sel = null; M.peek = null; settle(); draw(1); if (same) return; Fx.hop($('nav [aria-current] svg, nav [aria-pressed=true] svg')); $('#view').scrollTop = pos[v] || 0; Fx.page($('#view'), dir); Fx.pop($('nav [aria-current] svg')); },
+      tab(v) { if (v === '整理') { if (M.tab !== '今日') { M.tab = '今日'; M.list = null; draw(1); } openTidySheet(); return; } if (M.tidyOpen) closeTidySheet(); const same = M.tab === v; if (!same && M.tab === 'リスト') M.back = []; const o = ['今日', 'リスト', '精算'], dir = Math.sign(o.indexOf(v) - o.indexOf(M.tab)); pos[M.tab] = $('#view').scrollTop; M.tab = v; M.list = null; M.sel = null; M.peek = null; settle(); draw(1); if (same) return; Fx.hop($('nav [aria-current] svg, nav [aria-pressed=true] svg')); $('#view').scrollTop = pos[v] || 0; Fx.page($('#view'), dir); Fx.pop($('nav [aria-current] svg')); },
       span(v) { if (M.span === v) return; M.span = v; settle(); const w = $('.sw'), was = w && getComputedStyle(w).getPropertyValue('--at'); draw(); slide(was); [...$('#view').children].slice([...$('#view').children].indexOf($('.sw')) + 1).forEach((e) => Fx.page(e, v === '今日' ? -1 : 1)); },
-      tidy(v) { const y = $('.seg') && $('#view').scrollTop; M.tab = '整理'; M.tidy = v; M.sel = null; M.peek = null; settle(); draw(1); if (y) $('#view').scrollTop = Math.min(y, $('.stk').offsetTop); },
-      tidyEnd() { M.peek = null; A.tab('今日'); },
+      tidy(v) { M.tidy = v; M.sel = null; M.peek = null; settle(); if (!M.tidyOpen) openTidySheet(v); else { draw(1); const tb = $('#tidy-body'); if (tb) tb.scrollTop = 0; } },
+      tidyOpen(v) { openTidySheet(v); },
+      tidyClose() { closeTidySheet(); },
       tidyBack() { if (!M.tidySeen.length) return; M.peek = M.peek == null ? 0 : Math.min(M.peek + 1, M.tidySeen.length - 1); draw(); },
       tidyPeekEnd() { M.peek = null; draw(); },
       selall() { M.sel = new Set(G[M.tidy]().filter((x) => !x.done).map((x) => x.id)); draw(); },
