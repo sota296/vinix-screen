@@ -233,7 +233,7 @@ window.Fx = (() => {
       root.addEventListener('click', (e) => { if (eat) { eat = false; clearTimeout(eatT); e.stopPropagation(); e.preventDefault(); } }, true);
       root.addEventListener('contextmenu', (e) => { if (e.target.closest?.(selector)) e.preventDefault(); });
     },
-    /** 行を左右に払う（右=完了・左=削除）。確定距離は左右同じ。消えた後は残りの行がなめらかに詰まる。 */
+    /** 行を左右に払う（右=完了・左=アーカイブまたは削除）。確定距離は左右同じ。消えた後は残りの行がなめらかに詰まる。 */
     rowSwipe(root, opts) {
       let st = null, eat = false;
       const cleanup = (s) => {
@@ -248,10 +248,14 @@ window.Fx = (() => {
         const done = () => { s.bg?.remove?.(); s.row.classList?.remove?.('swiping'); };
         if (anims.length) Promise.all(anims.map((a) => a.finished)).then(done, done); else done();
       };
-      const collapseAndRun = (s, dir) => {
-        const act = () => { if (dir > 0) opts.onDone(s.id); else opts.onDel(s.id); };
+      const collapseAndRun = (s, dir, mode) => {
+        const act = () => {
+          if (dir > 0) opts.onDone(s.id);
+          else if (mode === 'archive' && opts.onArchive) opts.onArchive(s.id);
+          else opts.onDel(s.id);
+        };
         s.row.classList?.remove?.('swiping'); s.row.classList?.add?.('sw-out');
-        const box = s.row.closest?.('.memo-card') || s.row;
+        const box = s.row.closest?.('.memo-card,.task-card') || s.row;
         const h = box.offsetHeight || s.row.offsetHeight || 56, w = s.row.offsetWidth || 340;
         if (calm() || typeof box.animate !== 'function') { cleanup(s); act(); return; }
         let ran = false; const finish = () => { if (ran) return; ran = true; act(); };
@@ -265,7 +269,7 @@ window.Fx = (() => {
         if (e.target.closest?.('.chk,input,textarea')) return;
         const row = e.target.closest?.('.row[data-id]:not(.p):not(.pick):not(.on)');
         if (!row || !row.dataset?.id || (opts.canRow && !opts.canRow(row))) return;
-        st = { row, id: row.dataset.id, pid: e.pointerId, x0: e.clientX, y0: e.clientY, dx: 0, arm: 0, dir: 0, on: false, bg: null, parts: [] };
+        st = { row, id: row.dataset.id, pid: e.pointerId, x0: e.clientX, y0: e.clientY, dx: 0, arm: 0, dir: 0, mode: '', on: false, bg: null, parts: [] };
       });
       root.addEventListener('pointermove', (e) => {
         if (!st || e.pointerId !== st.pid) return;
@@ -286,18 +290,22 @@ window.Fx = (() => {
         }
         const w = st.row.offsetWidth || 340, th = Math.max(88, Math.round(w * .32)), lo = Math.max(70, Math.round(w * .26));
         const d = dx0 > 0 ? 1 : dx0 < 0 ? -1 : 0;
-        const can = d > 0 || (d < 0 && (!opts.canDel || opts.canDel(st.id)));
+        const mode = d < 0 ? (opts.leftMode ? opts.leftMode(st.id, st.row) : (!opts.canDel || opts.canDel(st.id) ? 'del' : '')) : '';
+        const can = d > 0 || (d < 0 && !!mode);
         const dx = can ? dx0 : dx0 / 4, was = st.arm;
         st.dx = dx;
         st.arm = can && (Math.abs(dx) >= th || (st.arm === d && Math.abs(dx) >= lo)) ? d : 0;
         st.parts.forEach((p) => { p.style.transform = `translateX(${dx}px)`; });
         if (!can || !d) {
-          if (st.dir !== 0) { st.dir = 0; st.bg.className = 'sw-bg'; st.bg.innerHTML = ''; }
+          if (st.dir !== 0 || st.mode) { st.dir = 0; st.mode = ''; st.bg.className = 'sw-bg'; st.bg.innerHTML = ''; }
         } else {
-          if (d !== st.dir) {
-            st.dir = d;
-            st.bg.className = 'sw-bg ' + (d > 0 ? 'sw-ok' : 'sw-del');
-            st.bg.innerHTML = d > 0 ? '<svg class="i"><use href="#i-ok"/></svg>' : '<svg class="i"><use href="#i-del"/></svg>';
+          const nextMode = d > 0 ? 'ok' : mode;
+          if (d !== st.dir || nextMode !== st.mode) {
+            st.dir = d; st.mode = nextMode;
+            const cls = nextMode === 'ok' ? 'sw-ok' : nextMode === 'archive' ? 'sw-arch' : 'sw-del';
+            const ico = nextMode === 'ok' ? '#i-ok' : nextMode === 'archive' ? '#i-arch' : '#i-del';
+            st.bg.className = 'sw-bg ' + cls;
+            st.bg.innerHTML = `<svg class="i"><use href="${ico}"/></svg>`;
           }
           st.bg.classList.toggle('hit', !!st.arm);
         }
@@ -308,7 +316,7 @@ window.Fx = (() => {
         if (!st || e.pointerId !== st.pid) return;
         const s = st; st = null; if (!s.on) return;
         dragging = false; eat = true; setTimeout(() => { eat = false; }, 80);
-        if (e.type === 'pointerup' && s.arm) collapseAndRun(s, s.arm);
+        if (e.type === 'pointerup' && s.arm) collapseAndRun(s, s.arm, s.mode);
         else settleBack(s);
       };
       root.addEventListener('pointerup', end);

@@ -13,7 +13,7 @@
     const x = { id, t: n.t, where: n.w };
     if (n.p) x.plan = n.p; if (n.d) x.due = n.d; if (n.h) x.time = n.h; if (n.s) x.late = n.s; if (n.g) x.hint = n.g;
     if (n.c) x.done = n.c; if (n.k) x.kl = 1; if (n.r) x.rep = 1; if (n.x) x.bad = 1;
-    if (n.m) x.at = n.m; if (n.f) x.pin = 1;
+    if (n.m) x.at = n.m; if (n.f) x.pin = 1; if (n.z === 1 || n.z === true) x.arch = 1;
     if (n.w === 'pay') { x.what = n.n || ''; if (n.a) x.reg = n.a; if (n.y) Object.assign(x, n.y); }
     return x;
   };
@@ -70,7 +70,7 @@
   const wipeMemory = () => {
     M.items = []; M.evs = []; M.lists = []; M.hist = []; M.days = []; M.back = []; M.drafts = {};
     M.sel = null; M.list = null; M.at = 0; M.streak = null; M.redo = null; M.waiting = 0;
-    M.ask = false; M.tells = []; M.ti = 0; M.skip = []; M.open.clear(); M.openLists?.clear(); M.pinOpen = false; M.tidySeen = []; M.peek = null; M.tidyOpen = false; told = [];
+    M.ask = false; M.tells = []; M.ti = 0; M.skip = []; M.open.clear(); M.openLists?.clear(); M.pinOpen = false; M.memoView = 'メモ'; M.tidySeen = []; M.peek = null; M.tidyOpen = false; told = [];
     M.flt = { open: '', on: false, span: '', from: '', to: '', list: '', st: '' };
     Object.keys(saw).forEach((k) => delete saw[k]);
     ops.wipe();
@@ -329,7 +329,8 @@
   const SAY = { has_children: '中に小さなタスクがあるので、ここでは動かせないモ〜〜', klms: 'K-LMS の課題なので、そこは変えられないモ〜〜', repeat: 'くり返しのタスクなので、Google タスクで変えてほしいモ〜〜', recurrence: 'くり返しのタスクなので、Google タスクで変えてほしいモ〜〜', assigned: 'ほかの場所から来たタスクなので、動かせないモ〜〜', nolist: '入れる先のリストが見つからないモ〜〜' };
   function result(out) {
     const pinNo = out.filter((o) => o.q.k === 'pin' && !['ok', 'same'].includes(o.r.s));
-    const no = out.filter((o) => o.q.k !== 'pin' && !['ok', 'same'].includes(o.r.s));
+    const archNo = out.filter((o) => o.q.k === 'archive' && !['ok', 'same'].includes(o.r.s));
+    const no = out.filter((o) => o.q.k !== 'pin' && o.q.k !== 'archive' && !['ok', 'same'].includes(o.r.s));
     out.forEach((o) => {
       if (o.list) { M.lists = M.lists.map((l) => (l.i === o.q.temp ? o.list : l)); M.items.forEach((x) => { if (x.where === o.q.temp) x.where = o.list.i; }); M.hist.forEach((h) => h.b.forEach((q) => { if (q[1]?.where === o.q.temp) q[1].where = o.list.i; })); if (M.list === o.q.temp) M.list = o.list.i; }
       if (!o.id || Net.pending(o.id)) return;
@@ -338,11 +339,17 @@
         if (k >= 0 && !['ok', 'same'].includes(o.r.s)) { if (o.q.pin) delete M.items[k].pin; else M.items[k].pin = 1; }
         return;
       }
+      if (o.q.k === 'archive') {
+        if (k >= 0 && !['ok', 'same'].includes(o.r.s)) { if (o.q.archive) delete M.items[k].arch; else M.items[k].arch = 1; }
+        return;
+      }
       if (o.r.n) { const x = fromServer(o.r.n, o.id); if (k >= 0) { if (M.items[k].hold && x.done) x.hold = true; if (M.items[k].addedAt) x.addedAt = M.items[k].addedAt; if (!x.at && M.items[k].at) x.at = M.items[k].at; M.items[k] = x; } else M.items.push(x); } else if (k >= 0 && no.includes(o)) M.items.splice(k, 1);
     });
     M.offline = false; M.stop = '';
     if (pinNo.length && !no.length && pinNo.some((o) => o.r.s !== 'unsupported')) {
       toast('固定を保存できなかったモ〜〜', '', 6000);
+    } else if (archNo.length && !no.length && archNo.some((o) => o.r.s !== 'unsupported')) {
+      toast('アーカイブを保存できなかったモ〜〜', '', 6000);
     }
     if (no.length) {
       const o = no[0], w = o.r.s, ids = no.map((x) => x.id), h = M.hist.find((x) => x.b.some((q) => ids.includes(q[0])));
@@ -362,7 +369,7 @@
 
   let fltBlurT;
   document.addEventListener('pointerdown', (e) => {
-    if (e.target.closest?.('.qwrap')) { clearTimeout(fltBlurT); return; }
+    if (e.target.closest?.('.qwrap') && !e.target.closest?.('.memo-arch-btn')) { clearTimeout(fltBlurT); return; }
     if (M.flt.open || M.flt.on) { M.flt.open = ''; M.flt.on = false; syncFlt(); }
   }, true);
   document.addEventListener('mousedown', (e) => {
@@ -378,7 +385,7 @@
     const a = on ? View.filterItems(q) : [];
     const v = $('#view'), wasHidden = ls.hidden;
     if (typed && M.tab === 'メモ' && on && !wasHidden) memoY = v.scrollTop;
-    ls.hidden = on; res.innerHTML = !on ? '' : a.length ? `<ul class="card">${a.map((x) => `<li class="row p${x.done ? ' on' : ''}" data-id="${E(x.id)}"><button class="b" data-a="sheet" data-v="detail" data-i="${E(x.id)}"><span><span class="t">${E(x.t)}</span><small>${E(name(x.where)) + (sub(x) ? '、' + sub(x) : '') + (x.done ? '、完了' : '')}</small></span>${ic('r')}</button></li>`).join('')}</ul>` : '<div class="card none">見つからないモ〜〜</div>';
+    ls.hidden = on; res.innerHTML = !on ? '' : a.length ? `<ul class="card">${a.map((x) => `<li class="row p${x.done ? ' on' : ''}" data-id="${E(x.id)}"><button class="b" data-a="sheet" data-v="detail" data-i="${E(x.id)}"><span><span class="t">${E(x.t)}</span><small>${E(name(x.where)) + (sub(x) ? '、' + sub(x) : '') + (x.done ? '、完了' : '')}</small></span>${x.arch === 1 || x.arch === true ? `<span class="arch-tag" aria-label="アーカイブ">${ic('arch')}</span>` : ''}${ic('r')}</button></li>`).join('')}</ul>` : '<div class="card none">見つからないモ〜〜</div>';
     if (typed && M.tab === 'メモ') {
       if (on) v.scrollTop = 0;
       else if (wasHidden) { v.scrollTop = memoY ?? v.scrollHeight; memoY = null; }
@@ -386,7 +393,7 @@
   };
   vv?.addEventListener('resize', fit); vv?.addEventListener('scroll', fit); addEventListener('orientationchange', () => { tall = 0; resetKb(); });
   for (const n of ['focusin', 'focusout']) document.addEventListener(n, (e) => {
-    if (n === 'focusin' && (e.target?.id === 'q' || e.target?.closest?.('.qwrap'))) { clearTimeout(fltBlurT); if (!M.flt.on) { M.flt.on = true; syncFlt(); } }
+    if (n === 'focusin' && (e.target?.id === 'q' || (e.target?.closest?.('.qwrap') && !e.target?.closest?.('.memo-arch-btn')))) { clearTimeout(fltBlurT); if (!M.flt.on) { M.flt.on = true; syncFlt(); } }
     if (n === 'focusout' && (e.target?.id === 'q' || e.target?.closest?.('.qwrap'))) {
       if (!e.relatedTarget?.closest?.('.qwrap')) {
         clearTimeout(fltBlurT);
@@ -466,11 +473,16 @@
   if ($('#tidy-body')) Fx.swipe($('#tidy-body'), (e) => [e.querySelector('[data-a=skip]'), e.querySelector('[data-a=plan][data-f=plan]')]);
   Fx.span($('#view'), () => (M.tab === '今日' && !M.sh && !M.tidyOpen && !M.pair && !M.install && !Stats.isOpen() && !$('#hi') ? M.span : ''), (v) => A.span(v));
   Fx.listBack?.($('#view'), () => M.tab === 'リスト' && !!M.list && !M.sh && !M.tidyOpen && !M.pair && !M.install && !Stats.isOpen() && !$('#hi'), () => A.list(''));
-  Fx.longPress?.($('#view'), '.memo-row[data-id]', (id) => { if (M.tab === 'メモ' && !M.sh && !M.tidyOpen && !M.pair && !M.install && !Stats.isOpen() && !$('#hi')) A.pin(id); });
+  Fx.longPress?.($('#view'), '.memo-row[data-id]', (id) => { if (M.tab === 'メモ' && M.memoView !== 'アーカイブ' && !M.sh && !M.tidyOpen && !M.pair && !M.install && !Stats.isOpen() && !$('#hi')) A.pin(id); });
   Fx.rowSwipe?.($('#view'), {
     canRow: (r) => M.tab !== '精算' && !M.sh && !M.tidyOpen && !M.pair && !M.install && !Stats.isOpen() && !$('#hi') && !!find(r.dataset.id),
-    canDel: (id) => { const x = find(id); return !!(x && !x.rep); },
+    leftMode: (id, r) => {
+      const x = find(id); if (!x || x.rep) return '';
+      if (M.tab === 'メモ' && M.memoView !== 'アーカイブ') return !x.bad && !x.kl && !x.pin && !r?.closest?.('.pin-bar') ? 'archive' : '';
+      return 'del';
+    },
     onDone: (id) => A.swipeDone(id),
+    onArchive: (id) => A.archive(id),
     onDel: (id) => A.del('', { dataset: { i: id } })
   });
   $('#view').addEventListener('scroll', (e) => { if (e.target.className === 'reel') { clearTimeout(gliding); gliding = setTimeout(rested, 110); } }, true);

@@ -32,7 +32,11 @@ window.AppActions = (() => {
       (p.deleted !== q.deleted ? ['deleted'] : Object.keys(q)).forEach((k) => { if (p[k] !== q[k]) { from[k] = p[k]; to[k] = q[k]; } });
       /* 消すときは、名前・やる日・完了がこちらの知っているとおりかも確かめてもらう（Google や LINE で変わったものを消さない） */
       if (to.deleted) for (const k of ['title', 'due', 'done']) if (k !== 'title' || (p.title && p.title.trim() === p.title && p.title.length <= 500 && !/[\r\n]/.test(p.title))) from[k] = to[k] = p[k];
-      return Object.keys(to).length ? [{ k: 'change', id, from, to, ...(b?.wish && to.due ? { y: 1 } : {}) }] : []; // y：一言から日を決めた印。日が過ぎたら元のリストへ戻る
+      const out = Object.keys(to).length ? [{ k: 'change', id, from, to, ...(b?.wish && to.due ? { y: 1 } : {}) }] : []; // y：一言から日を決めた印。日が過ぎたら元のリストへ戻る
+      const pa = !!(a && a.arch), qa = !!(b && b.arch);
+      if (a && b && pa !== qa && !to.deleted && !to.done && !to.due && !to.deadline && (!('list' in to) || to.list === 'my' || to.list === 'inbox')) out.push({ k: 'archive', id, archive: qa });
+      else if (!a && b && qa) out.push({ k: 'archive', id, archive: true });
+      return out;
     };
     const restore = (l) => l.forEach(([id, x]) => {
       const k = M.items.findIndex((y) => y.id === id);
@@ -81,7 +85,7 @@ window.AppActions = (() => {
       const say = (a, w = '') => ({ i: 'undo', a, t: (n > 1 ? n + '件　' : '') + t, w }); if (skip) return say('スキップをやめた');
       if (ab.every((q) => !q[1])) return say('追加をやめた'); if (ab.every((q) => !q[0])) return say('削除をやめた', n > 1 ? '' : `<b>${E(at(y))}</b>にあります`);
       const dl = (q) => (q.due ? '期限 ' + dn(q.due) : '期限なし');
-      for (const f of [(q) => (q.done ? '完了' : '未完了'), at, dl, ...(n < 2 ? [(q) => (q.where === 'pay' ? [DIR[q.dir], q.amt == null ? '未定' : yen(q.amt)].join(' ') : q.t)] : [])]) if (all(f)) return say('元に戻した', arrow(f));
+      for (const f of [(q) => (q.done ? '完了' : '未完了'), (q) => (q.arch ? 'アーカイブ' : 'メモ'), at, dl, ...(n < 2 ? [(q) => (q.where === 'pay' ? [DIR[q.dir], q.amt == null ? '未定' : yen(q.amt)].join(' ') : q.t)] : [])]) if (all(f)) return say('元に戻した', arrow(f));
       return say('元に戻した');
     };
     const toast2 = (n, b) => toast(n, b, M.tidyOpen && M.mode === 'one' ? 5000 : 8000);
@@ -115,15 +119,15 @@ window.AppActions = (() => {
     const setPlan = (i, v, f = 'plan', wish) => {
       if (v && v < M.T) return bad('今日より前の日は選べないモ〜〜');
       const a = i.split(',').filter(find), d = v && (diff(v) < 2 ? dn(v) : md(v)); if (!a.length) return draw();
-      op({ i: v ? { d: v } : 'none', a: !v ? 'メモ' : f === 'due' ? `期限 ${d}` : d, t: nm(a) }, a, () => a.map(find).forEach((x) => { if (a.length === 1) take(x); if (wish) x.wish = 1; x.where = 'my'; if (v) x[f] = v; else delete x[f]; if (f === 'plan') delete x.late; delete x.done; delete x.hold; delete x.hint; }));
+      op({ i: v ? { d: v } : 'none', a: !v ? 'メモ' : f === 'due' ? `期限 ${d}` : d, t: nm(a) }, a, () => a.map(find).forEach((x) => { if (a.length === 1) take(x); if (wish) x.wish = 1; x.where = 'my'; if (v) { x[f] = v; delete x.arch; } else delete x[f]; if (f === 'plan') delete x.late; delete x.done; delete x.hold; delete x.hint; }));
     };
     /** カレンダーで選んだ、やる日と期限をまとめて入れる。変えたほうだけを書きかえる */
     const setDays = (i, v, v0, wish) => {
       const a = i.split(',').filter(find), P = v.plan !== v0.plan, D = v.due !== v0.due, d = (k) => (diff(v[k]) < 2 ? dn(v[k]) : md(v[k])), n = nm(a); if (!a.length) return draw(); if (!D) return setPlan(i, v.plan, 'plan', wish);
       const end = v.due ? `期限 ${d('due')}` : '期限なし', on = P ? v.plan : v.due;
-      op({ i: on ? { d: on } : 'none', a: !P ? end : v.plan ? d('plan') : 'メモ', x: P ? end : '', t: nm(a) }, a, () => a.map(find).forEach((x) => { if (a.length === 1) take(x); if (wish && v.plan) x.wish = 1; if (v.due) x.due = v.due; else delete x.due; if (P) { delete x.late; if (v.plan) x.plan = v.plan; else delete x.plan; } if (P || v.due) x.where = 'my'; for (const k of ['done', 'hold', 'hint']) delete x[k]; }));
+      op({ i: on ? { d: on } : 'none', a: !P ? end : v.plan ? d('plan') : 'メモ', x: P ? end : '', t: nm(a) }, a, () => a.map(find).forEach((x) => { if (a.length === 1) take(x); if (wish && v.plan) x.wish = 1; if (v.due) x.due = v.due; else delete x.due; if (P) { delete x.late; if (v.plan) x.plan = v.plan; else delete x.plan; } if (v.plan || v.due) delete x.arch; if (P || v.due) x.where = 'my'; for (const k of ['done', 'hold', 'hint']) delete x[k]; }));
     };
-    const toList = (x, w) => { x.where = w; for (const k of ['due', 'plan', 'late', 'hint', 'done', 'hold']) delete x[k]; if (!x.kl) delete x.time; };
+    const toList = (x, w) => { x.where = w; for (const k of ['due', 'plan', 'late', 'hint', 'done', 'hold', 'arch']) delete x[k]; if (!x.kl) delete x.time; };
     /* 完了した行は、この画面を離れるまでその場に残す（下の行がずれて、押しまちがえるのを防ぐ） */
     const settle = () => M.items.forEach((x) => { delete x.hold; });
     /** 今日の分が全部終わった。紙吹雪と小さな「おつかれモ〜〜」。 */
@@ -131,7 +135,7 @@ window.AppActions = (() => {
     const finish = (a, swipe = false) => {
       a = a.filter(find); if (!a.length) return draw();
       const xs = a.map(find), left = score().left, wasOn = streak().on, pay = xs[0].where === 'pay', h0 = M.hist[0], m = !swipe && h0?.run === true && !pay && !$('#toast').hidden && performance.now() - h0.at < 8000;
-      if (!op({ i: 'ok', a: pay ? '精算済み' : xs.length > 1 ? `${xs.length}件完了` : '完了', t: xs.length > 1 ? xs.map(title).join('、') : nm(a) }, a, () => xs.forEach((x) => { if (a.length === 1) take(x); x.done = hm(Date.now()); if (!swipe && (M.mode !== 'one' || !M.tidyOpen)) x.hold = true; }), undefined, 'right')) return;
+      if (!op({ i: 'ok', a: pay ? '精算済み' : xs.length > 1 ? `${xs.length}件完了` : '完了', t: xs.length > 1 ? xs.map(title).join('、') : nm(a) }, a, () => xs.forEach((x) => { if (a.length === 1) take(x); x.done = hm(Date.now()); delete x.arch; if (!swipe && (M.mode !== 'one' || !M.tidyOpen)) x.hold = true; }), undefined, 'right')) return;
       if (!swipe && (!M.tidyOpen || M.mode !== 'one')) { const r = a.map((i) => $(M.tidyOpen ? `#tidy-body [data-id="${CSS.escape(i)}"]` : `#view [data-id="${CSS.escape(i)}"]`)), n = Fx.win(); r.forEach((e) => Fx.done(e, n)); }
       if (!pay && M.tab === '今日' && !M.tidyOpen && left && !score().left) setTimeout(party, 650);
       else if (!pay && !wasOn && streak().on && Stats.isMilestone(streak().n)) setTimeout(() => Stats.cheer(`${streak().n}日連続モ〜〜！`, 'joy'), 650);
@@ -184,12 +188,25 @@ window.AppActions = (() => {
       selall() { M.sel = new Set(G[M.tidy]().filter((x) => !x.done).map((x) => x.id)); draw(); },
       all() { M.all = true; draw(); }, mode() { settle(); M.mode = M.mode === 'one' ? 'list' : 'one'; M.sel = null; M.peek = null; draw(); }, select() { M.sel = M.sel ? null : new Set(); draw(); },
       tick(v) { M.sel.has(v) ? M.sel.delete(v) : M.sel.add(v); draw(); }, bdone(v, e) { finish(e.dataset.i.split(',')); }, list(v) { settle(); M.list = v || null; draw(1); }, lsOpen(v) { M.openLists.has(v) ? M.openLists.delete(v) : M.openLists.add(v); draw(); }, pinOpen() { M.pinOpen = !M.pinOpen; draw(); },
+      memoView(v) {
+        const next = (v === 'メモ' || v === 'アーカイブ') ? v : (M.memoView === 'アーカイブ' ? 'メモ' : 'アーカイブ');
+        if (M.memoView === next) return;
+        M.memoView = next; resetFlt?.(); settle(); draw(1);
+      },
+      archive(v) {
+        const x = find(v); if (!x || x.done || x.bad || (!x.arch && x.pin)) return hide();
+        const next = !x.arch;
+        op({ i: next ? 'arch' : 'undo', a: next ? 'アーカイブ' : 'メモに戻した', t: x.t }, [x.id], () => {
+          if (next) x.arch = 1; else delete x.arch;
+          if (!M.items.some((y) => y.pin && !y.done && !y.arch)) M.pinOpen = false;
+        });
+      },
       pin(v) {
-        const x = find(v); if (!x || x.done || x.bad) return;
+        const x = find(v); if (!x || x.done || x.bad || x.arch) return;
         if (stopped()) return;
         const next = !x.pin;
         if (next) x.pin = 1; else delete x.pin;
-        if (!M.items.some((y) => y.pin && !y.done)) M.pinOpen = false;
+        if (!M.items.some((y) => y.pin && !y.done && !y.arch)) M.pinOpen = false;
         Net.push([{ k: 'pin', id: x.id, pin: next }]);
         snap(); draw();
         toast({ i: 'pin', a: next ? '固定した' : '固定を外した', t: x.t }, '', 2500);
@@ -279,13 +296,14 @@ window.AppActions = (() => {
             x.where = 'my';
             if (P) { delete x.late; if (ed.plan) x.plan = ed.plan; else delete x.plan; }
             if (D) { if (ed.due) x.due = ed.due; else { delete x.due; if (!x.kl) delete x.time; } }
+            if (ed.plan || ed.due) delete x.arch;
             for (const k of ['done', 'hold', 'hint']) delete x[k];
           });
         }
         op({ i: 'pen', a: '名前を変えた', t: ed.t }, [x.id], () => { x.t = ed.t; });
       },
       to(v, e) { const a = e.dataset.i.split(',').filter(find); if (a.length) op({ i: 'list', a: name(v), t: nm(a) }, a, () => a.map(find).forEach((x) => { if (a.length === 1) take(x); toList(x, v); })); },
-      del(v, e) { const a = e.dataset.i.split(',').filter(find); if (a.length) op({ i: 'del', a: '削除', t: nm(a) }, a, () => { M.items = M.items.filter((x) => !a.includes(x.id)); }, undefined, 'down'); },
+      del(v, e) { const a = e.dataset.i.split(',').filter(find); if (a.length) op({ i: 'del', a: '削除', t: nm(a) }, a, () => { M.items = M.items.filter((x) => !a.includes(x.id)); if (!M.items.some((y) => y.pin && !y.done && !y.arch)) M.pinOpen = false; }, undefined, 'down'); },
       skip(v, e) {
         const i = e.dataset.i, x = find(i); if (!x) return draw(); hush();
         recordSeen([i]);

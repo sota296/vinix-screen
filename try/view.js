@@ -6,7 +6,7 @@ window.View = (() => {
   const jst = (ms) => new Date(ms + 324e5), iso = (d) => d.toISOString().slice(0, 10);
   const dayOf = (ms) => iso(jst(ms)), hm = (ms) => { const d = jst(ms); return d.getUTCHours() + ':' + pad(d.getUTCMinutes()); };
   const atOf = (ms) => { const d = jst(ms); return `${iso(d)}T${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`; };
-  const M = { span: '今日', T: dayOf(Date.now()), items: [], evs: [], lists: [], ask: false, hist: [], tab: '今日', tidy: '遅延', tidyOpen: false, list: null, skip: [], sel: null, mode: 'one', all: false, sh: null, drafts: {}, offline: false, loading: true, at: 0, days: [], streak: null, peak: 0, open: new Set(), openLists: new Set(), pinOpen: false, tidySeen: [], peek: null, tells: [], ti: 0, back: [], front: null, waiting: 0, stop: '', app: false, pair: false, install: false, inst: false, flt: { open: '', on: false, span: '', from: '', to: '', list: '', st: '' } };
+  const M = { span: '今日', T: dayOf(Date.now()), items: [], evs: [], lists: [], ask: false, hist: [], tab: '今日', memoView: 'メモ', tidy: '遅延', tidyOpen: false, list: null, skip: [], sel: null, mode: 'one', all: false, sh: null, drafts: {}, offline: false, loading: true, at: 0, days: [], streak: null, peak: 0, open: new Set(), openLists: new Set(), pinOpen: false, tidySeen: [], peek: null, tells: [], ti: 0, back: [], front: null, waiting: 0, stop: '', app: false, pair: false, install: false, inst: false, flt: { open: '', on: false, span: '', from: '', to: '', list: '', st: '' } };
   const num = (s) => Date.parse(s + 'T00:00:00Z'), diff = (s) => Math.round((num(s) - num(M.T)) / 864e5), day = (n) => iso(new Date(num(M.T) + n * 864e5));
   const md = (s) => { const d = new Date(num(s)); return `${d.getUTCMonth() + 1}/${d.getUTCDate()}(${'日月火水木金土'[d.getUTCDay()]})`; };
   const wcls = (w) => (w === 0 ? 'sun' : w === 6 ? 'sat' : '');
@@ -32,23 +32,19 @@ window.View = (() => {
   const live = () => M.items.filter((x) => !x.done || x.hold), my = () => live().filter((x) => x.where === 'my');
   const late = (x) => x.late || (x.plan && x.plan < M.T ? [1 - diff(x.plan), 0] : null);
   const by = (f) => (a, b) => (f(a) < f(b) ? -1 : f(a) > f(b) ? 1 : 0);
+  const isMemoItem = (x) => !!x && !x.bad && (x.where === 'my' || x.where === 'inbox') && !x.due && !x.plan;
+  const isArchItem = (x) => !!x && (x.arch === 1 || x.arch === true);
+  const memoSort = (a) => {
+    const base = a.filter((x) => !x.addedAt).reverse(), added = a.filter((x) => x.addedAt).sort(by((x) => x.addedAt));
+    const key = (x) => (!x.at ? '' : x.at.length >= 16 ? x.at.slice(0, 16) : x.at.slice(0, 10) + 'T');
+    return base.concat(added).sort((p, q) => { const kp = key(p), kq = key(q); return !kp && !kq ? 0 : !kp ? -1 : !kq ? 1 : kp < kq ? -1 : kp > kq ? 1 : 0; });
+  };
   const G = {
     due: () => my().filter((x) => x.due === M.T).sort(by((x) => (x.time || '99').padStart(5, '0'))),
     plan: () => my().filter((x) => x.plan === M.T && x.due !== M.T && !late(x)),
     soon: () => my().filter((x) => { const s = [x.due, x.plan].filter((v) => v && v > M.T).sort()[0]; return s && diff(s) <= 7 && x.due !== M.T && x.plan !== M.T && !late(x) && !(x.due && x.due < M.T); }).sort(by((x) => [x.due, x.plan].filter((v) => v && v > M.T).sort()[0])),
-    'メモ': () => {
-      const a = live().filter((x) => (x.where === 'my' || x.where === 'inbox') && !x.due && !x.plan && !x.bad);
-      const base = a.filter((x) => !x.addedAt).reverse();
-      const added = a.filter((x) => x.addedAt).sort(by((x) => x.addedAt));
-      const key = (x) => (!x.at ? '' : x.at.length >= 16 ? x.at.slice(0, 16) : x.at.slice(0, 10) + 'T');
-      return base.concat(added).sort((p, q) => {
-        const kp = key(p), kq = key(q);
-        if (!kp && !kq) return 0;
-        if (!kp) return -1;
-        if (!kq) return 1;
-        return kp < kq ? -1 : kp > kq ? 1 : 0;
-      });
-    },
+    'メモ': () => memoSort(live().filter((x) => isMemoItem(x) && !isArchItem(x))),
+    'アーカイブ': () => memoSort(live().filter((x) => isMemoItem(x) && isArchItem(x))),
     '遅延': () => my().filter((x) => late(x) && !(x.due && x.due <= M.T)).sort((a, b) => late(b)[0] - late(a)[0]),
     '期限切れ': () => my().filter((x) => x.due && x.due < M.T && !(x.plan && (x.plan > M.T || (x.plan === M.T && !late(x))))).sort(by((x) => x.due))
   };
@@ -224,18 +220,21 @@ window.View = (() => {
     const bar = `<div class="qflt"${show ? '' : ' hidden'}>${fltBarHtml(f)}</div>`;
     const pop = `<div class="qpop"${f.open ? '' : ' hidden'}>${fltPopHtml(f)}</div>`;
     const box = `<div class="qbox"><input type="search" id="q" aria-label="リストとタスクを探す" placeholder="検索" autocomplete="off"><button type="button" class="qclr" data-a="qclr" aria-label="検索を消す" hidden>${ic('x')}</button></div>`;
-    return `<div class="qwrap">${inView ? bar + pop + box : pop + bar + box}</div>`;
+    if (inView) return `<div class="qwrap">${bar + pop + box}</div>`;
+    const isArch = M.memoView === 'アーカイブ';
+    const sw = `<button type="button" class="memo-arch-btn" data-a="memoView" aria-pressed="${isArch}" aria-label="${isArch ? 'メモに戻る' : 'アーカイブを見る'}">${ic('arch')}</button>`;
+    return `<div class="qwrap">${pop + bar}<div class="qrow">${box + sw}</div></div>`;
   };
   const V = {
     メモ() {
-      const blank = M.loading && !M.at, a = G['メモ'](), n = cnt(a);
-      const head = top(`メモ${blank ? '' : `<span class="tidy-tot" aria-label="${n}件">${n}</span>`}`, '', '');
+      const isArch = M.memoView === 'アーカイブ', blank = M.loading && !M.at, a = G[isArch ? 'アーカイブ' : 'メモ'](), n = cnt(a);
+      const head = top(isArch ? 'アーカイブ' : `メモ${blank ? '' : `<span class="tidy-tot" aria-label="${n}件">${n}</span>`}`, '', '');
       if (blank) return head + '<div class="card"><div class="sk" style="width:62%"></div><div class="sk" style="width:44%"></div><div class="sk" style="width:55%"></div></div>';
-      if (!a.length) return head + `<div id="res"></div><div id="ls">${none('メモはないモ〜〜', 'rest')}</div>`;
+      if (!a.length) return head + `<div id="res"></div><div id="ls">${none(isArch ? 'アーカイブはないモ〜〜' : 'メモはないモ〜〜', 'rest')}</div>`;
       const memoDayH = (d) => ({ 0: '今日', '-1': '昨日' }[diff(d)] ?? mdH(d));
       const memoTm = (x) => (x.at && x.at.length >= 16 ? x.at.slice(11, 16) : '');
-      const memoRow = (x, inPin) => `<li class="row memo-row${x.done ? ' on' : ''}${x.pin ? ' pinned' : ''}" data-id="${E(x.id)}" data-memo="1">${chk(x, `${E(x.t)}を完了`)}<button class="b" data-a="sheet" data-v="task" data-i="${E(x.id)}"><span><span class="t">${E(x.t)}</span></span>${!inPin && x.pin ? `<span class="memo-pin" aria-label="固定済み">${ic('tack')}</span>` : ''}${memoTm(x) ? `<span class="memo-tm">${E(memoTm(x))}</span>` : ''}</button></li>`;
-      const pinned = a.filter((x) => x.pin && (!x.done || x.hold)), pinCnt = cnt(pinned);
+      const memoRow = (x, inPin) => `<li class="row memo-row${x.done ? ' on' : ''}${!isArch && x.pin ? ' pinned' : ''}" data-id="${E(x.id)}" data-memo="1">${chk(x, `${E(x.t)}を完了`)}<button class="b" data-a="sheet" data-v="task" data-i="${E(x.id)}"><span><span class="t">${E(x.t)}</span></span>${!isArch && !inPin && x.pin ? `<span class="memo-pin" aria-label="固定済み">${ic('tack')}</span>` : ''}${memoTm(x) ? `<span class="memo-tm">${E(memoTm(x))}</span>` : ''}</button></li>`;
+      const pinned = isArch ? [] : a.filter((x) => x.pin && (!x.done || x.hold)), pinCnt = cnt(pinned);
       const lead = pinned.find((x) => !x.done) || pinned[0];
       const pinBar = pinned.length ? `<section class="pin-bar${M.pinOpen ? ' open' : ''}"><button class="pin-hd" data-a="pinOpen" aria-expanded="${!!M.pinOpen}"><span class="pin-ic" aria-hidden="true">${ic('tack')}</span><span class="pin-lead">${E(lead.t)}</span><span class="pin-cnt">${pinCnt}件</span>${ic('r')}</button>${M.pinOpen ? `<ul class="pin-list">${pinned.map((x) => memoRow(x, 1)).join('')}</ul>` : ''}</section>` : '';
       const groups = [];
@@ -257,12 +256,12 @@ window.View = (() => {
       if (M.span !== '今日') {
         const soon = G.soon(), when = (x) => [x.due, x.plan].filter((v) => v && v > M.T).sort()[0];
         const days = [1, 2, 3, 4, 5, 6, 7].map((n) => { const d = day(n); return [n, d, soon.filter((x) => when(x) === d)]; }).filter((a) => a[2].length);
-        return head + (days.map(([n, d, t]) => `<section class="day"><h2>${n < 2 ? `明日<span>${mdH(d)}</span>` : mdH(d)}</h2><ul class="card">${t.map((x) => row(x, x.due === d ? `期限${x.time ? ' ' + x.time : ''}` : x.due ? `期限 ${dn(x.due)}` : '')).join('')}</ul></section>`).join('') || none('1週間、何もないモ〜〜', 'calm'));
+        return head + (days.map(([n, d, t]) => `<section class="day"><h2>${n < 2 ? `明日<span>${mdH(d)}</span>` : mdH(d)}</h2><div class="task-cards">${t.map((x) => `<ul class="card task-card">${row(x, x.due === d ? `期限${x.time ? ' ' + x.time : ''}` : x.due ? `期限 ${dn(x.due)}` : '')}</ul>`).join('')}</div></section>`).join('') || none('1週間、何もないモ〜〜', 'calm'));
       }
       const dueList = my().filter((x) => x.due && x.due <= M.T).sort(by((x) => `${x.due} ${(x.time || '99').padStart(5, '0')}`)), planList = my().filter((x) => x.plan === M.T && !(x.due && x.due <= M.T) && !late(x)), rows = M.all ? planList : planList.slice(0, 7), e = ev.filter((x) => x.d === M.T && !past(x)), gone = ev.filter((x) => x.d === M.T && past(x)), lateCnt = cnt(G['遅延']()), overCnt = cnt(G['期限切れ']()), tidyRow = !lateCnt && overCnt ? `<li class="row p tidy-enter"><button class="b tidy-enter-btn" data-a="tidyOpen"><span class="ask">整理</span>${ic('r')}</button></li>` : '', leftoverCard = lateCnt ? `<button class="leftover" data-a="tidyOpen" data-v="遅延"><span>やり残し</span><span class="n">${lateCnt}件</span>${ic('r')}</button>` : '', f = fin().filter((x) => !x.hold).sort(by((x) => String(x.done).padStart(5, '0'))), nf = f.length + gone.length;
       return head + (e.length ? `<section><h2 class="sr">予定</h2>${evs(e)}</section>` : '') +
-        (dueList.length ? `<section class="due"><h2 class="sr">今日まで</h2><ul class="card">${dueList.map((x) => row(x)).join('')}${tidyRow}</ul></section>` : '') +
-        (planList.length || !dueList.length ? `<section class="todo"><h2 class="sr">やること</h2>${planList.length ? `<ul class="card">${rows.map((x) => row(x)).join('')}${planList.length > rows.length ? `<li class="row p"><button class="b" data-a="all"><span class="ask">残り${planList.length - rows.length}件を表示</span></button></li>` : ''}</ul>` : none(done ? 'おつかれさまだモ〜〜' : '何もないモ〜〜', done ? 'joy' : 'calm')}</section>` : '') +
+        (dueList.length ? `<section class="due"><h2 class="sr">今日まで</h2><div class="task-cards">${dueList.map((x) => `<ul class="card task-card due-card">${row(x)}</ul>`).join('')}${tidyRow ? `<ul class="card">${tidyRow}</ul>` : ''}</div></section>` : '') +
+        (planList.length || !dueList.length ? `<section class="todo"><h2 class="sr">やること</h2>${planList.length ? `<div class="task-cards">${rows.map((x) => `<ul class="card task-card">${row(x)}</ul>`).join('')}${planList.length > rows.length ? `<ul class="card"><li class="row p"><button class="b" data-a="all"><span class="ask">残り${planList.length - rows.length}件を表示</span></button></li></ul>` : ''}</div>` : none(done ? 'おつかれさまだモ〜〜' : '何もないモ〜〜', done ? 'joy' : 'calm')}</section>` : '') +
         (nf ? `<details class="card gap"><summary><span>終わったもの</span><span class="n" style="flex:none">${nf}</span>${ic('r')}</summary>${gone.length ? evs(gone, 1) : ''}<ul>${f.map((x) => row(x, '')).join('')}</ul></details>` : '') +
         leftoverCard;
     },
@@ -390,7 +389,10 @@ window.View = (() => {
       const listSec = !x.rep && !x.kl
         ? `<span class="lab">リスト</span><div class="tm-lists">${M.lists.map((l) => `<button class="btn tm-chip" data-a="tlist" data-v="${E(l.i)}" aria-pressed="${ed.list === l.i}">${E(l.n)}</button>`).join('')}<button class="btn tm-chip tm-new" data-a="sheet" data-v="newlist" data-i="${id}">新しいリスト</button></div>`
         : '';
-      const foot = `<div class="foot tm-foot"><button class="send" data-a="taskOk" aria-label="確定"${dirty ? '' : ' disabled'}>${ic('up')}</button></div>`;
+      const canMemoAct = !x.done && !x.rep && !x.kl && isMemoItem(x);
+      const archBtn = canMemoAct && (isArchItem(x) || !x.pin) ? `<button class="btn tm-arch" data-a="archive" data-v="${id}">${isArchItem(x) ? 'メモに戻す' : 'アーカイブ'}</button>` : '';
+      const delBtn = canMemoAct ? `<button class="btn del tm-del" data-a="del" data-i="${id}">削除</button>` : '';
+      const foot = `<div class="foot tm-foot">${archBtn || delBtn ? `<div class="tm-acts">${archBtn}${delBtn}</div>` : ''}<button class="send" data-a="taskOk" aria-label="確定"${dirty ? '' : ' disabled'}>${ic('up')}</button></div>`;
       return [head, `${u && (why || late(x) || x.due < M.T) ? `<p class="meta" style="font-size:15px">${u}</p>` : ''}${planRow}${planCal}${dueSec}${listSec}${err}${foot}`];
     },
     detail(x) {
@@ -400,6 +402,7 @@ window.View = (() => {
         ['期限', x.due ? md(x.due) + (x.time ? ' ' + x.time : '') : 'なし']
       ];
       if (x.done) rows.push(['状態', '完了']);
+      else if (isArchItem(x)) rows.push(['状態', 'アーカイブ']);
       else if (p) rows.push(['状態', `${p.due ? '期限切れ' : '遅延'}（${p.d}日過ぎ）`]);
       if (x.kl) rows.push(['種別', 'K-LMS']);
       if (x.rep) rows.push(['種別', 'くり返し']);

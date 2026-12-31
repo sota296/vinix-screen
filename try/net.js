@@ -191,7 +191,7 @@ window.Net = (() => {
   /** 列の先頭から、一度に送れるだけ。同じものへの2つめの変更は、前の答えを待つ。 */
   function head() {
     const k0 = queue[0].k;
-    if (k0 !== 'change' && k0 !== 'pin') return queue.slice(0, 1);
+    if (k0 !== 'change' && k0 !== 'pin' && k0 !== 'archive') return queue.slice(0, 1);
     const out = [], ids = new Set();
     for (const q of queue) {
       if (q.k !== k0 || ids.has(q.id) || out.length >= BATCH) break;
@@ -210,6 +210,11 @@ window.Net = (() => {
     if (q.k === 'pin') {
       const known = part.filter((p) => ref[p.id]);
       const r = known.length ? (await ask({ op: 'pin', items: known.map((p) => ({ i: ref[p.id].i, pin: !!p.pin })) })).r : [];
+      return part.map((p) => { const n = known.indexOf(p); return { q: p, id: p.id, r: n < 0 ? { s: 'gone', n: null } : r[n] }; });
+    }
+    if (q.k === 'archive') {
+      const known = part.filter((p) => ref[p.id]);
+      const r = known.length ? (await ask({ op: 'archive', items: known.map((p) => ({ i: ref[p.id].i, archive: !!p.archive })) })).r : [];
       return part.map((p) => { const n = known.indexOf(p); return { q: p, id: p.id, r: n < 0 ? { s: 'gone', n: null } : r[n] }; });
     }
     if (q.k === 'mklist') {
@@ -235,8 +240,8 @@ window.Net = (() => {
         tries = 0;
         out.forEach((o) => { if (o.id && o.r.n) ref[o.id] = { i: o.r.n.i, l: o.r.n.l }; });
         queue = queue.slice(part.length);
-        /* うまくいかなかったものは、その続きの変更も送らない（前提が違うため）。固定(pin)の失敗は他の操作を止めない */
-        const lost = new Set(out.filter((o) => o.q.k !== 'pin' && !['ok', 'same'].includes(o.r.s)).map((o) => o.id || o.q.temp));
+        /* うまくいかなかったものは、その続きの変更も送らない（前提が違うため）。固定(pin)・アーカイブ(archive)の失敗は他の操作を止めない */
+        const lost = new Set(out.filter((o) => o.q.k !== 'pin' && o.q.k !== 'archive' && !['ok', 'same'].includes(o.r.s)).map((o) => o.id || o.q.temp));
         if (lost.size) queue = queue.filter((q) => !lost.has(q.id) && !(q.to && q.to.list && lost.has(q.to.list)));
         saveQ();
         on.result(out);
@@ -246,7 +251,7 @@ window.Net = (() => {
       if (gen !== g0 || e.message === 'stale') return;
       if (e.message === 'bad') {
         const part = head(); queue = queue.slice(part.length); saveQ();
-        on.result(part.flatMap((q) => (q.ids || [q.id]).map((id) => ({ q, id, r: { s: q.k === 'pin' ? 'unsupported' : 'failed', n: null } }))));
+        on.result(part.flatMap((q) => (q.ids || [q.id]).map((id) => ({ q, id, r: { s: q.k === 'pin' || q.k === 'archive' ? 'unsupported' : 'failed', n: null } }))));
         timer = setTimeout(flush, 0);
       }
       else { on.stuck(e.message); if (!(isApp() && e.message === 'auth')) timer = setTimeout(flush, WAIT[Math.min(tries++, WAIT.length - 1)]); }
