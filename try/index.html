@@ -465,6 +465,11 @@ h2 .who{font-size:20px;font-weight:700;color:var(--ink);overflow:hidden;text-ove
 @keyframes sw-pop{0%{transform:scale(.95)}55%{transform:scale(1.28)}100%{transform:scale(1.18)}}
 .sw-bg svg.i{width:22px;height:22px;stroke-width:2.6;color:inherit;transition:transform .18s cubic-bezier(.3,1.7,.5,1)}
 .sw-bg.hit svg.i{transform:scale(1.18);animation:sw-pop .22s cubic-bezier(.3,1.7,.5,1)}
+/* 完了した行だけを覆い、隣の行はそのまま押せる */
+.sw-bg.sw-ok.completed{justify-content:center;z-index:3;transition:none}
+.sw-bg.completed svg.i{width:40px;height:40px;transform:none;animation:done-pop .25s ease-out}
+@keyframes done-pop{0%{transform:scale(.45)}58%{transform:scale(1.28)}100%{transform:scale(1)}}
+.row:has(>.completed){pointer-events:none}
 /* 検索窓と×ボタン・絞り込み */
 .qwrap{position:relative;margin-bottom:14px}#memo-find .qwrap{margin-bottom:0}
 .qrow{display:flex;align-items:center;gap:8px}.qrow .qbox{flex:1;min-width:0}
@@ -582,15 +587,15 @@ h2 .who{font-size:20px;font-weight:700;color:var(--ink);overflow:hidden;text-ove
 <symbol id="i-book" viewBox="0 0 24 24"><path d="M12 6c-2-1.5-5-2-8-1.5v13c3-.5 6 0 8 1.5m0-13c2-1.5 5-2 8-1.5v13c-3-.5-6 0-8 1.5M12 6v13"/></symbol>
 <symbol id="i-tabs" viewBox="0 0 24 24"><rect x="4" y="8" width="11" height="11" rx="2.5"/><path d="M9 8V6.5A2.5 2.5 0 0 1 11.5 4H17.5A2.5 2.5 0 0 1 20 6.5V12.5A2.5 2.5 0 0 1 17.5 15H15"/></symbol>
 </defs></svg>
-<script src="config.js?v=1034b8cc"></script>
-<script src="net.js?v=1034b8cc"></script>
-<script src="view.js?v=1034b8cc"></script>
-<script src="fx.js?v=1034b8cc"></script>
-<script src="guide.js?v=1034b8cc"></script>
-<script src="stats-view.js?v=1034b8cc"></script>
-<script src="stats.js?v=1034b8cc"></script>
-<script src="app-actions.js?v=1034b8cc"></script>
-<script src="app.js?v=1034b8cc"></script>
-<script src="trial.js?v=1034b8cc"></script>
+<script src="config.js?v=1f0d5798"></script>
+<script src="net.js?v=1f0d5798"></script>
+<script src="view.js?v=1f0d5798"></script>
+<script src="fx.js?v=1f0d5798"></script>
+<script src="guide.js?v=1f0d5798"></script>
+<script src="stats-view.js?v=1f0d5798"></script>
+<script src="stats.js?v=1f0d5798"></script>
+<script src="app-actions.js?v=1f0d5798"></script>
+<script src="app.js?v=1f0d5798"></script>
+<script src="trial.js?v=1f0d5798"></script>
 </body>
 </html>

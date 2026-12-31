@@ -55,6 +55,18 @@ window.Fx = (() => {
   };
   return { mons, months,
     buzz,
+    // 別の行の操作で描き直しても、先の行は残り時間だけ表示する。
+    completed(root, pending) {
+      if (calm()) return;
+      for (const mark of root.querySelectorAll('.completed')) {
+        const row = mark.closest('.row'), box = row.closest('.memo-card,.task-card') || row;
+        const elapsed = performance.now() - pending.get(row.dataset.id).at;
+        mark.querySelector('svg').style.animationDelay = -elapsed + 'ms';
+        const h = box.offsetHeight + 'px';
+        box.animate([{ height: h, minHeight: h, opacity: 1 }, { height: '0px', minHeight: '0px', opacity: 0 }],
+          { duration: 150, delay: 250 - elapsed, easing: OUT, fill: 'forwards' });
+      }
+    },
     /** 片づけた回数を続きで数える */
     win() { const t = performance.now(); run = t - last < 9000 ? run + 1 : 1; last = t; return run; },
     /** 数字が0から上がって、ピタッと止まる */
@@ -249,9 +261,10 @@ window.Fx = (() => {
         if (anims.length) Promise.all(anims.map((a) => a.finished)).then(done, done); else done();
       };
       const collapseAndRun = (s, dir, mode) => {
+        // 完了は丸と同じく即座に反映し、描き直した行で印を見せる。
+        if (dir > 0) { cleanup(s); opts.onDone(s.id); return; }
         const act = () => {
-          if (dir > 0) opts.onDone(s.id);
-          else if ((mode === 'archive' || mode === 'unarchive') && opts.onArchive) opts.onArchive(s.id);
+          if ((mode === 'archive' || mode === 'unarchive') && opts.onArchive) opts.onArchive(s.id);
           else opts.onDel(s.id);
         };
         s.row.classList?.remove?.('swiping'); s.row.classList?.add?.('sw-out');
@@ -315,7 +328,7 @@ window.Fx = (() => {
           }
           st.bg.classList.toggle('hit', !!st.arm);
         }
-        if (st.arm && st.arm !== was) buzz(14);
+        if (st.arm && st.arm !== was) buzz(st.arm > 0 ? 18 : 14);
       });
       root.addEventListener('touchmove', (e) => { if (st?.on && e.cancelable) e.preventDefault(); }, { passive: false });
       const end = (e) => {
@@ -331,10 +344,10 @@ window.Fx = (() => {
         const fresh = s.hasV && (now - s.lastT) <= 80, vx = fresh ? s.vx : 0;
         const d = s.dx > 0 ? 1 : s.dx < 0 ? -1 : 0;
         const revFast = d !== 0 && (vx * d) <= -0.5;
-        const flick = s.can && d !== 0 && Math.abs(s.dx) >= 80 && (vx * d) >= 0.9;
+        const flick = s.can && d !== 0 && Math.abs(s.dx) >= 110 && (vx * d) >= 1.1;
         const fireDir = e.type === 'pointerup' && !revFast ? (s.arm || (flick ? d : 0)) : 0;
         if (fireDir) {
-          if (!s.arm) { s.bg?.classList?.add?.('hit'); buzz(14); }
+          if (!s.arm) { s.bg?.classList?.add?.('hit'); buzz(fireDir > 0 ? 18 : 14); }
           collapseAndRun(s, fireDir, s.mode);
         } else settleBack(s);
       };

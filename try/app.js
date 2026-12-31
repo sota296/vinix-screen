@@ -188,7 +188,7 @@
     }
     if (M.tab === 'リスト' && !M.list && (t || !tells().some((q) => q.n === M.ti) || tells().at(-1).n === M.ti)) pick(t);
     const v = $('#view'), y = v.scrollTop, ae = document.activeElement, fk = v.contains(ae) && ae.dataset.a && `[data-a="${ae.dataset.a}"][data-v="${CSS.escape(ae.dataset.v || '')}"]`, o = $('details')?.open, typing = ae?.id === 'q';
-    const html = V[M.tab](); if (html !== shown || t) { v.innerHTML = shown = html; reel(); } if (o && $('details')) $('details').open = true; v.scrollTop = t ? (M.tab === 'メモ' ? v.scrollHeight : 0) : y;
+    const html = V[M.tab](); if (html !== shown || t) { v.innerHTML = shown = html; reel(); if (M.finishing?.size) Fx.completed?.(v, M.finishing); } if (o && $('details')) $('details').open = true; v.scrollTop = t ? (M.tab === 'メモ' ? v.scrollHeight : 0) : y;
     if (!t && ($('#q') || (M.tab === 'メモ' && M.memoSel))) { if ($('#q') && qv) $('#q').value = qv; syncFlt(); if (qv || View.fltActive()) search(); if (typing && $('#q')) $('#q').focus({ preventScroll: true }); }
     if (fk) v.querySelector(fk)?.focus({ preventScroll: true });
     sawBacks();
@@ -196,7 +196,10 @@
     if (M.tidyOpen && th && tb) {
       const ty = tb.scrollTop, p = tidyParts();
       if (p.head !== tidyShownH || t) th.innerHTML = tidyShownH = p.head;
-      if (p.body !== tidyShownB || t) tb.innerHTML = tidyShownB = p.body;
+      if (p.body !== tidyShownB || t) {
+        tb.innerHTML = tidyShownB = p.body;
+        if (M.finishing?.size) Fx.completed?.(tb, M.finishing);
+      }
       tb.scrollTop = t ? 0 : ty;
       tb.querySelectorAll('.chk input').forEach((x) => { x.checked = !!find(x.dataset.v)?.done; });
     }

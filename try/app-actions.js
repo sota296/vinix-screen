@@ -129,15 +129,28 @@ window.AppActions = (() => {
       op({ i: on ? { d: on } : 'none', a: !P ? end : v.plan ? d('plan') : 'メモ', x: P ? end : '', t: nm(a) }, a, () => a.map(find).forEach((x) => { if (a.length === 1) take(x); if (wish && v.plan) x.wish = 1; if (v.due) x.due = v.due; else delete x.due; if (P) { delete x.late; if (v.plan) x.plan = v.plan; else delete x.plan; } if (v.plan || v.due) delete x.arch; if (P || v.due) x.where = 'my'; for (const k of ['done', 'hold', 'hint']) delete x[k]; }));
     };
     const toList = (x, w) => { x.where = w; for (const k of ['due', 'plan', 'late', 'hint', 'done', 'hold', 'arch']) delete x[k]; if (!x.kl) delete x.time; };
-    /* 完了した行は、この画面を離れるまでその場に残す（下の行がずれて、押しまちがえるのを防ぐ） */
+    /* 画面を離れたら完了した行の一時表示を解除する */
     const settle = () => M.items.forEach((x) => { delete x.hold; });
     /** 今日の分が全部終わった。紙吹雪と小さな「おつかれモ〜〜」。 */
     const party = () => { if (score().left || M.sh) return; Fx.party(); Stats.cheer('おつかれモ〜〜', 'joy'); };
-    const finish = (a, swipe = false) => {
+    const finish = (a, source = '') => {
+      const swipe = source === 'swipe' || source === 'memoBulk';
       a = a.filter(find); if (!a.length) return draw();
       const xs = a.map(find), left = score().left, wasOn = streak().on, pay = xs[0].where === 'pay', h0 = M.hist[0], m = !swipe && h0?.run === true && !pay && !$('#toast').hidden && performance.now() - h0.at < 8000;
-      if (!op({ i: 'ok', a: pay ? '精算済み' : xs.length > 1 ? `${xs.length}件完了` : '完了', t: xs.length > 1 ? xs.map(title).join('、') : nm(a) }, a, () => xs.forEach((x) => { if (a.length === 1) take(x); x.done = hm(Date.now()); delete x.arch; if (!swipe && (M.mode !== 'one' || !M.tidyOpen)) x.hold = true; }), undefined, 'right')) return;
-      if (!swipe && (!M.tidyOpen || M.mode !== 'one')) { const r = a.map((i) => $(M.tidyOpen ? `#tidy-body [data-id="${CSS.escape(i)}"]` : `#view [data-id="${CSS.escape(i)}"]`)), n = Fx.win(); r.forEach((e) => Fx.done(e, n)); }
+      const effect = (source === 'swipe' || source === 'check') && !pay && (!M.tidyOpen || M.mode !== 'one') && { arch: xs[0].arch === 1 || xs[0].arch === true, at: performance.now() };
+      if (!op({ i: 'ok', a: pay ? '精算済み' : xs.length > 1 ? `${xs.length}件完了` : '完了', t: xs.length > 1 ? xs.map(title).join('、') : nm(a) }, a, () => xs.forEach((x) => { if (a.length === 1) take(x); x.done = hm(Date.now()); delete x.arch;
+        if (effect) { M.finishing.set(x.id, effect); x.hold = true; }
+        else if (!swipe && (M.mode !== 'one' || !M.tidyOpen)) x.hold = true; }), undefined, 'right')) return;
+      if (effect) {
+        if (!swipe) Fx.buzz(18);
+        const id = a[0];
+        setTimeout(() => {
+          if (M.finishing.get(id) !== effect) return;
+          M.finishing.delete(id);
+          const x = find(id);
+          if (x?.hold && x.done) { delete x.hold; draw(); }
+        }, 400);
+      } else if (!swipe && (!M.tidyOpen || M.mode !== 'one')) { const r = a.map((i) => $(M.tidyOpen ? `#tidy-body [data-id="${CSS.escape(i)}"]` : `#view [data-id="${CSS.escape(i)}"]`)), n = Fx.win(); r.forEach((e) => Fx.done(e, n)); }
       if (!pay && M.tab === '今日' && !M.tidyOpen && left && !score().left) setTimeout(party, 650);
       else if (!pay && !wasOn && streak().on && Stats.isMilestone(streak().n)) setTimeout(() => Stats.cheer(`${streak().n}日連続モ〜〜！`, 'joy'), 650);
       const h = M.hist[0]; h.run = !swipe && !pay; h.at = performance.now();
@@ -240,7 +253,7 @@ window.AppActions = (() => {
         } else if (v === 'done') {
           const a = ids.filter((i) => View.canMemoDone(find(i)));
           if (!a.length) return;
-          finish(a, true);
+          finish(a, 'memoBulk');
         } else if (v === 'del') {
           const a = ids.filter((i) => View.canMemoDel(find(i)));
           if (!a.length) return;
@@ -270,11 +283,11 @@ window.AppActions = (() => {
       retry() { const h = redo; redo = null; if (!h) return; const c = h.c.filter(([id]) => find(id)); if (!c.length) return; op({ i: 'up', a: 'もう一度、保存', t: nm(c.map((q) => q[0])) }, c.map((q) => q[0]), () => c.forEach(([id, to]) => { const x = find(id); if (to.deleted) { M.items = M.items.filter((y) => y !== x); return; } if ('list' in to) x.where = to.list; if (to.title) x.t = to.title; if ('due' in to) { to.due ? x.plan = to.due : delete x.plan; } if ('deadline' in to) { to.deadline ? x.due = to.deadline : delete x.due; } if ('done' in to) { to.done ? x.done = hm(Date.now()) : delete x.done; } if ('what' in to) x.what = to.what; })); },
       done(v) {
         const x = find(v); if (!x) return draw();
-        if (!x.done) { finish([v]); $(`.chk[data-v="${CSS.escape(v)}"]`)?.focus({ preventScroll: true }); return; }
+        if (!x.done) { finish([v], 'check'); $(`.chk[data-v="${CSS.escape(v)}"]`)?.focus({ preventScroll: true }); return; }
         const k = M.hist.findIndex((h) => h.run === true && h.b.length < 2 && h.b[0][0] === v); if (x.hold && k >= 0 && chain(k).length < 2) return undo(k);
         op({ i: 'undo', a: '未完了に戻した', t: x.t }, [v], () => { delete x.done; delete x.hold; });
       },
-      swipeDone(v) { const x = find(v); if (!x || x.done) return draw(); finish([v], true); },
+      swipeDone(v) { const x = find(v); if (!x || x.done) return draw(); finish([v], 'swipe'); },
       qclr() { clearSearch?.(); },
       flt(v) { const f = M.flt; f.on = true; f.open = f.open === v ? '' : v; syncFlt?.(); },
       fltOpt(v, e) {
