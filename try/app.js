@@ -33,6 +33,7 @@
     M.lists = r.lists; backs(r); if (M.list && !M.lists.some((l) => l.i === M.list)) M.list = null;
     if (M.flt.list && !M.lists.some((l) => l.i === M.flt.list)) M.flt.list = '';
     if (M.sel) { M.sel = new Set([...M.sel].filter(find)); }
+    if (M.memoSel) { M.memoSel = new Set([...M.memoSel].filter(find)); }
     Net.keepRefs(new Set(M.items.map((x) => x.id).concat(M.hist.flatMap((h) => h.b.map((q) => q[0])))));
     M.T = r.today; M.at = r.now; M.streak = r.streak || null; M.offline = false; M.stop = ''; loadedAt = Date.now(); mark(); Stats.dirty(); Stats.refreshGreet();
     if (r.noInbox || r.noPay) toast(`Google タスクに「${r.noInbox ? 'Inbox' : '精算'}」のリストが見つからないモ〜〜`, '', 12000);
@@ -70,7 +71,7 @@
   const wipeMemory = () => {
     M.items = []; M.evs = []; M.lists = []; M.hist = []; M.days = []; M.back = []; M.drafts = {};
     M.sel = null; M.list = null; M.at = 0; M.streak = null; M.redo = null; M.waiting = 0;
-    M.ask = false; M.tells = []; M.ti = 0; M.skip = []; M.open.clear(); M.openLists?.clear(); M.pinOpen = false; M.memoView = 'メモ'; M.tidySeen = []; M.peek = null; M.tidyOpen = false; told = [];
+    M.ask = false; M.tells = []; M.ti = 0; M.skip = []; M.open.clear(); M.openLists?.clear(); M.pinOpen = false; M.memoView = 'メモ'; M.memoSel = null; M.memoQ = ''; M.tidySeen = []; M.peek = null; M.tidyOpen = false; told = [];
     M.flt = { open: '', on: false, span: '', from: '', to: '', list: '', st: '' };
     Object.keys(saw).forEach((k) => delete saw[k]);
     ops.wipe();
@@ -150,23 +151,40 @@
     const mf = $('#memo-find');
     if (M.install || M.pair) {
       $('#tabs').style.display = 'none';
-      if (mf) { mf.hidden = true; mf.innerHTML = ''; }
+      if (mf) { mf.hidden = true; mf.innerHTML = ''; mf.classList?.remove?.('selecting'); if (mf.dataset) mf.dataset.mode = ''; }
       const v = $('#view'), html = M.install ? V.install() : V.pair();
       if (html !== shown || t) { v.innerHTML = shown = html; if (M.pair) $('#code')?.focus({ preventScroll: true }); }
       return;
     }
     $('#tabs').style.display = '';
+    const addBtn = $('#add'); if (addBtn) addBtn.hidden = !!(M.tab === 'メモ' && M.memoSel);
     keepUi(); if (t) { wide = ''; memoY = null; }
+    const qv = $('#q') ? $('#q').value : (M.tab === 'メモ' ? M.memoQ : '');
+    if (M.tab === 'メモ' && $('#q')) M.memoQ = qv;
     if (mf) {
       if (M.tab === 'メモ') {
         mf.hidden = false;
-        if (!mf.firstChild || t) mf.innerHTML = View.qwrapHtml(0);
-      } else { mf.hidden = true; mf.innerHTML = ''; }
+        mf.classList?.toggle?.('selecting', !!M.memoSel);
+        if (M.memoSel) {
+          mf.innerHTML = View.memoBulkHtml();
+          if (mf.dataset) mf.dataset.mode = 'bulk';
+        } else if (!mf.firstChild || t || mf.dataset?.mode !== 'memo') {
+          mf.innerHTML = View.qwrapHtml(0);
+          if (mf.dataset) mf.dataset.mode = 'memo';
+        }
+      } else if (M.tab === 'リスト' && !M.list) {
+        mf.hidden = false;
+        mf.classList?.remove?.('selecting');
+        if (!mf.firstChild || t || mf.dataset?.mode !== 'list') {
+          mf.innerHTML = View.qwrapHtml(1);
+          if (mf.dataset) mf.dataset.mode = 'list';
+        }
+      } else { mf.hidden = true; mf.innerHTML = ''; mf.classList?.remove?.('selecting'); if (mf.dataset) mf.dataset.mode = ''; }
     }
     if (M.tab === 'リスト' && !M.list && (t || !tells().some((q) => q.n === M.ti) || tells().at(-1).n === M.ti)) pick(t);
-    const v = $('#view'), y = v.scrollTop, ae = document.activeElement, fk = v.contains(ae) && ae.dataset.a && `[data-a="${ae.dataset.a}"][data-v="${CSS.escape(ae.dataset.v || '')}"]`, qv = $('#q')?.value, o = $('details')?.open, typing = ae?.id === 'q';
+    const v = $('#view'), y = v.scrollTop, ae = document.activeElement, fk = v.contains(ae) && ae.dataset.a && `[data-a="${ae.dataset.a}"][data-v="${CSS.escape(ae.dataset.v || '')}"]`, o = $('details')?.open, typing = ae?.id === 'q';
     const html = V[M.tab](); if (html !== shown || t) { v.innerHTML = shown = html; reel(); } if (o && $('details')) $('details').open = true; v.scrollTop = t ? (M.tab === 'メモ' ? v.scrollHeight : 0) : y;
-    if (!t && $('#q')) { if (qv) $('#q').value = qv; syncFlt(); if (qv || View.fltActive()) search(); if (typing) $('#q').focus({ preventScroll: true }); }
+    if (!t && ($('#q') || (M.tab === 'メモ' && M.memoSel))) { if ($('#q') && qv) $('#q').value = qv; syncFlt(); if (qv || View.fltActive()) search(); if (typing && $('#q')) $('#q').focus({ preventScroll: true }); }
     if (fk) v.querySelector(fk)?.focus({ preventScroll: true });
     sawBacks();
     const th = $('#tidy-head'), tb = $('#tidy-body'), tbulk = $('#tidy-bulk');
@@ -322,7 +340,7 @@
     if (bar) { bar.hidden = !(f.on || f.open || View.fltActive(f)); bar.innerHTML = View.fltBarHtml(f); }
     if (pop && !keepPop) { pop.hidden = !f.open; pop.innerHTML = View.fltPopHtml(f); }
   };
-  const ops = AppActions.create({ $, clone, keep, uid, PLACE, snap, load, applyLoad, loadEvents, enterPair, draw, hush, toast, UN, ALL, drawSheet, reguide, open, hide, openTidySheet, closeTidySheet, field, lot, many, addKeep, line, words, bad, form, fill, keepUi, resetFlt, syncFlt, runSearch: (t) => search(t), clearSearch: () => { const inp = $('#q'); if (!inp) return; inp.value = ''; resetFlt(1); syncFlt(); search(1); inp.focus({ preventScroll: true }); } });
+  const ops = AppActions.create({ $, clone, keep, uid, PLACE, snap, load, applyLoad, loadEvents, enterPair, draw, hush, toast, UN, ALL, drawSheet, reguide, open, hide, openTidySheet, closeTidySheet, field, lot, many, addKeep, line, words, bad, form, fill, keepUi, resetFlt, syncFlt, runSearch: (t) => search(t), clearSearch: () => { M.memoQ = ''; const inp = $('#q'); if (!inp) return; inp.value = ''; resetFlt(1); syncFlt(); search(1); inp.focus({ preventScroll: true }); } });
   const { A, settle } = ops;
 
   /* 保存の答え。うまくいかなかったものは、Google の今の中身に合わせて、わけを伝える。 */
@@ -369,7 +387,7 @@
 
   let fltBlurT;
   document.addEventListener('pointerdown', (e) => {
-    if (e.target.closest?.('.qwrap') && !e.target.closest?.('.memo-arch-btn')) { clearTimeout(fltBlurT); return; }
+    if (e.target.closest?.('.qwrap') && !e.target.closest?.('.memo-arch-btn,.memo-sel-btn')) { clearTimeout(fltBlurT); return; }
     if (M.flt.open || M.flt.on) { M.flt.open = ''; M.flt.on = false; syncFlt(); }
   }, true);
   document.addEventListener('mousedown', (e) => {
@@ -378,22 +396,30 @@
   document.addEventListener('click', (e) => { const b = e.target.matches('.hx>input') ? e.target.previousElementSibling : e.target.closest('[data-a]'); if (performance.now() < ops.lock() && b?.dataset.a !== 'undo') return; if (b) { if (!b.disabled && A[b.dataset.a]) A[b.dataset.a](b.dataset.v, b); } else if (e.target.id === 'shade') hide(); else if (e.target.id === 'tidy-sh') closeTidySheet(); });
   let memoY = null;
   const search = (typed) => {
-    const inp = $('#q'), ls = $('#ls'), res = $('#res'), clr = $('.qclr');
-    const q = inp ? inp.value.trim().toLowerCase() : '', on = !!q || View.fltActive();
+    const inp = $('#q'), ls = $('#ls'), res = $('#res'), clr = $('.qclr'), selecting = M.tab === 'メモ' && !!M.memoSel;
+    const q = (inp ? inp.value : selecting ? M.memoQ : '').trim().toLowerCase(), on = !!q || View.fltActive();
     if (clr && inp) clr.hidden = !on;
-    if (!inp || !ls || !res) return;
+    if ((!inp && !selecting) || !ls || !res) return;
     const a = on ? View.filterItems(q) : [];
     const v = $('#view'), wasHidden = ls.hidden;
-    if (typed && M.tab === 'メモ' && on && !wasHidden) memoY = v.scrollTop;
-    ls.hidden = on; res.innerHTML = !on ? '' : a.length ? `<ul class="card">${a.map((x) => `<li class="row p${x.done ? ' on' : ''}" data-id="${E(x.id)}"><button class="b" data-a="sheet" data-v="detail" data-i="${E(x.id)}"><span><span class="t">${E(x.t)}</span><small>${E(name(x.where)) + (sub(x) ? '、' + sub(x) : '') + (x.done ? '、完了' : '')}</small></span>${x.arch === 1 || x.arch === true ? `<span class="arch-tag" aria-label="アーカイブ">${ic('arch')}</span>` : ''}${ic('r')}</button></li>`).join('')}</ul>` : '<div class="card none">見つからないモ〜〜</div>';
-    if (typed && M.tab === 'メモ') {
+    if (typed && (M.tab === 'メモ' || M.tab === 'リスト') && on && !wasHidden) memoY = v.scrollTop;
+    ls.hidden = on; res.innerHTML = !on ? '' : a.length ? `<ul class="card">${a.map((x) => {
+      const meta = E(name(x.where)) + (sub(x) ? '、' + sub(x) : '') + (x.done ? '、完了' : '');
+      const tag = x.arch === 1 || x.arch === true ? `<span class="arch-tag" aria-label="アーカイブ">${ic('arch')}</span>` : '';
+      if (selecting) {
+        const picked = M.memoSel.has(x.id);
+        return `<li class="row pick${picked ? ' picked' : ''}${x.done ? ' on' : ''}" data-id="${E(x.id)}"><button class="b" style="padding-left:0" data-a="memoTick" data-v="${E(x.id)}" aria-pressed="${picked}"><span class="chk" style="flex:none"><i>${ic('ok')}</i></span><span><span class="t">${E(x.t)}</span><small>${meta}</small></span>${tag}</button></li>`;
+      }
+      return `<li class="row p${x.done ? ' on' : ''}" data-id="${E(x.id)}"><button class="b" data-a="sheet" data-v="detail" data-i="${E(x.id)}"><span><span class="t">${E(x.t)}</span><small>${meta}</small></span>${tag}${ic('r')}</button></li>`;
+    }).join('')}</ul>` : '<div class="card none">見つからないモ〜〜</div>';
+    if (typed && (M.tab === 'メモ' || M.tab === 'リスト')) {
       if (on) v.scrollTop = 0;
-      else if (wasHidden) { v.scrollTop = memoY ?? v.scrollHeight; memoY = null; }
+      else if (wasHidden) { v.scrollTop = memoY ?? (M.tab === 'メモ' ? v.scrollHeight : 0); memoY = null; }
     }
   };
   vv?.addEventListener('resize', fit); vv?.addEventListener('scroll', fit); addEventListener('orientationchange', () => { tall = 0; resetKb(); });
   for (const n of ['focusin', 'focusout']) document.addEventListener(n, (e) => {
-    if (n === 'focusin' && (e.target?.id === 'q' || (e.target?.closest?.('.qwrap') && !e.target?.closest?.('.memo-arch-btn')))) { clearTimeout(fltBlurT); if (!M.flt.on) { M.flt.on = true; syncFlt(); } }
+    if (n === 'focusin' && (e.target?.id === 'q' || (e.target?.closest?.('.qwrap') && !e.target?.closest?.('.memo-arch-btn,.memo-sel-btn')))) { clearTimeout(fltBlurT); if (!M.flt.on) { M.flt.on = true; syncFlt(); } }
     if (n === 'focusout' && (e.target?.id === 'q' || e.target?.closest?.('.qwrap'))) {
       if (!e.relatedTarget?.closest?.('.qwrap')) {
         clearTimeout(fltBlurT);
@@ -426,7 +452,7 @@
   document.addEventListener('change', (e) => { onFltDate(e.target); });
   document.addEventListener('input', (e) => {
     if (e.target.id === 'code') return syncPair();
-    if (e.target.id === 'q') return search(1);
+    if (e.target.id === 'q') { if (M.tab === 'メモ') M.memoQ = e.target.value; return search(1); }
     if (onFltDate(e.target)) return;
     const s = M.sh; if (!s) return;
     if (e.target.id === 'far') { const v = e.target.value; if (v) s.mon = v.slice(0, 7); if (v) s.n === 'add' ? A.strip(v) : s.n === 'task' ? A.tday(v) : A.day(v); return; }
@@ -436,7 +462,7 @@
     if (s.n === 'place' && $('#pl')) keep('place' + s.i, $('#pl').value);
   });
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') { if (M.sh) hide(); else if (M.tidyOpen) closeTidySheet(); else if (M.flt.open) { M.flt.open = ''; syncFlt(); } }
+    if (e.key === 'Escape') { if (M.sh) hide(); else if (M.tidyOpen) closeTidySheet(); else if (M.memoSel) A.memoSelClose(); else if (M.flt.open) { M.flt.open = ''; syncFlt(); } }
     /* 改行キーで1件入る。漢字の変換を決めるための改行は、数えない。 */
     if (e.key === 'Enter' && M.pair && e.target.id === 'code' && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); A.pair(); }
     if (e.key === 'Enter' && M.sh?.n === 'add' && ['ad', 'who', 'what', 'amt'].includes(e.target.id) && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); const n = { who: '#what', what: '#amt' }[e.target.id]; n ? $(n).focus({ preventScroll: true }) : A.add(); }
@@ -473,9 +499,9 @@
   if ($('#tidy-body')) Fx.swipe($('#tidy-body'), (e) => [e.querySelector('[data-a=skip]'), e.querySelector('[data-a=plan][data-f=plan]')]);
   Fx.span($('#view'), () => (M.tab === '今日' && !M.sh && !M.tidyOpen && !M.pair && !M.install && !Stats.isOpen() && !$('#hi') ? M.span : ''), (v) => A.span(v));
   Fx.listBack?.($('#view'), () => M.tab === 'リスト' && !!M.list && !M.sh && !M.tidyOpen && !M.pair && !M.install && !Stats.isOpen() && !$('#hi'), () => A.list(''));
-  Fx.longPress?.($('#view'), '.memo-row[data-id]', (id) => { if (M.tab === 'メモ' && M.memoView !== 'アーカイブ' && !M.sh && !M.tidyOpen && !M.pair && !M.install && !Stats.isOpen() && !$('#hi')) A.pin(id); });
+  Fx.longPress?.($('#view'), '.memo-row[data-id]:not(.pick):not(.memo-nosel)', (id) => { if (M.tab === 'メモ' && M.memoView !== 'アーカイブ' && !M.memoSel && !M.sh && !M.tidyOpen && !M.pair && !M.install && !Stats.isOpen() && !$('#hi')) A.pin(id); });
   Fx.rowSwipe?.($('#view'), {
-    canRow: (r) => M.tab !== '精算' && !M.sh && !M.tidyOpen && !M.pair && !M.install && !Stats.isOpen() && !$('#hi') && !!find(r.dataset.id),
+    canRow: (r) => M.tab !== '精算' && !M.memoSel && !M.sh && !M.tidyOpen && !M.pair && !M.install && !Stats.isOpen() && !$('#hi') && !!find(r.dataset.id),
     leftMode: (id, r) => {
       const x = find(id); if (!x || x.rep) return '';
       if (M.tab === 'メモ' && M.memoView === 'アーカイブ') return !x.bad && !x.kl && x.arch ? 'unarchive' : '';

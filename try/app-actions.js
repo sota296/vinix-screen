@@ -59,7 +59,7 @@ window.AppActions = (() => {
       if (!stay && ids.length === 1) recordSeen(ids);
       const b = now(ids), had = new Set(M.items.map((x) => x.id)), one = M.sh || (M.tidyOpen && M.mode === 'one');
       fn();
-      if (M.sel) M.sel = null; if (ids.length === 1) keep('task' + ids[0]);
+      if (M.sel) M.sel = null; if (M.memoSel) M.memoSel = null; if (ids.length === 1) keep('task' + ids[0]);
       M.items.forEach((x) => had.has(x.id) || b.push([x.id, null]));
       const h = { n: msg, t: `${msg.t}　${msg.a}`, b, extra, way: where, ms: Date.now() }; M.redo = null;
       M.hist.unshift(h); M.hist.length = Math.min(M.hist.length, 60);
@@ -178,7 +178,7 @@ window.AppActions = (() => {
 
     const A = {
       stats() { Stats.open(); },
-      tab(v) { if (v === '整理') { if (M.tab !== '今日') { M.tab = '今日'; M.list = null; resetFlt?.(); draw(1); } openTidySheet(); return; } if (M.tidyOpen) closeTidySheet(); const same = M.tab === v; if (!same) { if (M.tab === 'リスト') M.back = []; resetFlt?.(); } const o = ['メモ', '今日', 'リスト', '精算'], dir = Math.sign(o.indexOf(v) - o.indexOf(M.tab)); pos[M.tab] = $('#view').scrollTop; M.tab = v; M.list = null; M.sel = null; M.peek = null; settle(); draw(1); if (same) return; Fx.hop($('nav [aria-current] svg, nav [aria-pressed=true] svg')); $('#view').scrollTop = v === 'メモ' ? $('#view').scrollHeight : (pos[v] || 0); Fx.page($('#view'), dir); Fx.pop($('nav [aria-current] svg')); },
+      tab(v) { if (v === '整理') { if (M.tab !== '今日') { M.tab = '今日'; M.list = null; M.memoSel = null; M.memoQ = ''; resetFlt?.(); draw(1); } openTidySheet(); return; } if (M.tidyOpen) closeTidySheet(); const same = M.tab === v; if (!same) { if (M.tab === 'リスト') M.back = []; M.memoQ = ''; resetFlt?.(); } const o = ['メモ', '今日', 'リスト', '精算'], dir = Math.sign(o.indexOf(v) - o.indexOf(M.tab)); pos[M.tab] = $('#view').scrollTop; M.tab = v; M.list = null; M.sel = null; M.memoSel = null; M.peek = null; settle(); draw(1); if (same) return; Fx.hop($('nav [aria-current] svg, nav [aria-pressed=true] svg')); $('#view').scrollTop = v === 'メモ' ? $('#view').scrollHeight : (pos[v] || 0); Fx.page($('#view'), dir); Fx.pop($('nav [aria-current] svg')); },
       span(v) { if (M.span === v) return; M.span = v; settle(); const w = $('.sw'), was = w && getComputedStyle(w).getPropertyValue('--at'); draw(); slide(was); [...$('#view').children].slice([...$('#view').children].indexOf($('.sw')) + 1).forEach((e) => Fx.page(e, v === '今日' ? -1 : 1)); },
       tidy(v) { M.tidy = v; M.sel = null; M.peek = null; settle(); if (!M.tidyOpen) openTidySheet(v); else { draw(1); const tb = $('#tidy-body'); if (tb) tb.scrollTop = 0; } },
       tidyOpen(v) { openTidySheet(v); },
@@ -187,11 +187,54 @@ window.AppActions = (() => {
       tidyPeekEnd() { M.peek = null; draw(); },
       selall() { M.sel = new Set(G[M.tidy]().filter((x) => !x.done).map((x) => x.id)); draw(); },
       all() { M.all = true; draw(); }, mode() { settle(); M.mode = M.mode === 'one' ? 'list' : 'one'; M.sel = null; M.peek = null; draw(); }, select() { M.sel = M.sel ? null : new Set(); draw(); },
-      tick(v) { M.sel.has(v) ? M.sel.delete(v) : M.sel.add(v); draw(); }, bdone(v, e) { finish(e.dataset.i.split(',')); }, list(v) { settle(); M.list = v || null; draw(1); }, lsOpen(v) { M.openLists.has(v) ? M.openLists.delete(v) : M.openLists.add(v); draw(); }, pinOpen() { M.pinOpen = !M.pinOpen; draw(); },
+      tick(v) { M.sel.has(v) ? M.sel.delete(v) : M.sel.add(v); draw(); }, bdone(v, e) { finish(e.dataset.i.split(',')); }, list(v) { settle(); M.list = v || null; resetFlt?.(); draw(1); }, lsOpen(v) { M.openLists.has(v) ? M.openLists.delete(v) : M.openLists.add(v); draw(); }, pinOpen() { M.pinOpen = !M.pinOpen; draw(); },
       memoView(v) {
         const next = (v === 'メモ' || v === 'アーカイブ') ? v : (M.memoView === 'アーカイブ' ? 'メモ' : 'アーカイブ');
         if (M.memoView === next) return;
-        M.memoView = next; resetFlt?.(); settle(); draw(1);
+        M.memoView = next; M.memoSel = null; M.memoQ = ''; resetFlt?.(); settle(); draw(1);
+      },
+      memoSel() {
+        if (M.tab !== 'メモ') return;
+        M.memoQ = $('#q')?.value ?? M.memoQ ?? '';
+        M.flt.open = ''; M.flt.on = false;
+        M.memoSel = new Set();
+        draw();
+      },
+      memoSelClose() {
+        if (!M.memoSel) return;
+        M.memoSel = null;
+        draw();
+      },
+      memoTick(v) {
+        if (!M.memoSel || !find(v)) return;
+        M.memoSel.has(v) ? M.memoSel.delete(v) : M.memoSel.add(v);
+        draw();
+      },
+      memoBulk(v) {
+        if (!M.memoSel || !M.memoSel.size) return;
+        const ids = [...M.memoSel].filter(find);
+        if (v === 'archive') {
+          const a = ids.filter((i) => View.canMemoArch(find(i)));
+          if (!a.length) return;
+          op({ i: 'arch', a: a.length > 1 ? `${a.length}件アーカイブ` : 'アーカイブ', t: a.map((i) => title(find(i))).join('、') }, a, () => {
+            a.map(find).forEach((x) => { x.arch = 1; });
+            if (!M.items.some((y) => y.pin && !y.done && !y.arch)) M.pinOpen = false;
+          });
+        } else if (v === 'unarchive') {
+          const a = ids.filter((i) => View.canMemoUnarch(find(i)));
+          if (!a.length) return;
+          op({ i: 'undo', a: a.length > 1 ? `${a.length}件メモに戻した` : 'メモに戻した', t: a.map((i) => title(find(i))).join('、') }, a, () => {
+            a.map(find).forEach((x) => { delete x.arch; });
+          });
+        } else if (v === 'done') {
+          const a = ids.filter((i) => View.canMemoDone(find(i)));
+          if (!a.length) return;
+          finish(a, true);
+        } else if (v === 'del') {
+          const a = ids.filter((i) => View.canMemoDel(find(i)));
+          if (!a.length) return;
+          open('memoDel', a.join(','));
+        }
       },
       archive(v) {
         const x = find(v); if (!x || x.done || x.bad || (!x.arch && x.pin)) return hide();
@@ -303,7 +346,7 @@ window.AppActions = (() => {
         op({ i: 'pen', a: '名前を変えた', t: ed.t }, [x.id], () => { x.t = ed.t; });
       },
       to(v, e) { const a = e.dataset.i.split(',').filter(find); if (a.length) op({ i: 'list', a: name(v), t: nm(a) }, a, () => a.map(find).forEach((x) => { if (a.length === 1) take(x); toList(x, v); })); },
-      del(v, e) { const a = e.dataset.i.split(',').filter(find); if (a.length) op({ i: 'del', a: '削除', t: nm(a) }, a, () => { M.items = M.items.filter((x) => !a.includes(x.id)); if (!M.items.some((y) => y.pin && !y.done && !y.arch)) M.pinOpen = false; }, undefined, 'down'); },
+      del(v, e) { const a = e.dataset.i.split(',').filter(find); if (a.length) op({ i: 'del', a: '削除', t: nm(a) }, a, () => { M.items = M.items.filter((x) => !a.includes(x.id)); if (!M.items.some((y) => y.pin && !y.done && !y.arch)) M.pinOpen = false; }, undefined, 'down'); else if (M.sh) hide(); },
       skip(v, e) {
         const i = e.dataset.i, x = find(i); if (!x) return draw(); hush();
         recordSeen([i]);

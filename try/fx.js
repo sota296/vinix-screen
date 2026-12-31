@@ -269,7 +269,7 @@ window.Fx = (() => {
         if (e.target.closest?.('.chk,input,textarea')) return;
         const row = e.target.closest?.('.row[data-id]:not(.p):not(.pick):not(.on)');
         if (!row || !row.dataset?.id || (opts.canRow && !opts.canRow(row))) return;
-        st = { row, id: row.dataset.id, pid: e.pointerId, x0: e.clientX, y0: e.clientY, dx: 0, arm: 0, dir: 0, mode: '', on: false, bg: null, parts: [] };
+        st = { row, id: row.dataset.id, pid: e.pointerId, x0: e.clientX, y0: e.clientY, lastX: e.clientX, lastT: performance.now(), vx: 0, hasV: false, dx: 0, arm: 0, can: false, dir: 0, mode: '', on: false, bg: null, parts: [] };
       });
       root.addEventListener('pointermove', (e) => {
         if (!st || e.pointerId !== st.pid) return;
@@ -288,12 +288,18 @@ window.Fx = (() => {
           st.bg.setAttribute('aria-hidden', 'true');
           st.row.prepend ? st.row.prepend(st.bg) : st.row.insertBefore?.(st.bg, st.row.firstChild || null);
         }
+        const now = performance.now(), dt = now - st.lastT;
+        if (dt > 0) {
+          const instV = (e.clientX - st.lastX) / dt;
+          st.vx = st.hasV && st.vx * instV > 0 ? st.vx * .4 + instV * .6 : instV;
+          st.hasV = true; st.lastX = e.clientX; st.lastT = now;
+        }
         const w = st.row.offsetWidth || 340, th = Math.max(88, Math.round(w * .32)), lo = Math.max(70, Math.round(w * .26));
         const d = dx0 > 0 ? 1 : dx0 < 0 ? -1 : 0;
         const mode = d < 0 ? (opts.leftMode ? opts.leftMode(st.id, st.row) : (!opts.canDel || opts.canDel(st.id) ? 'del' : '')) : '';
         const can = d > 0 || (d < 0 && !!mode);
         const dx = can ? dx0 : dx0 / 4, was = st.arm;
-        st.dx = dx;
+        st.dx = dx; st.can = can;
         st.arm = can && (Math.abs(dx) >= th || (st.arm === d && Math.abs(dx) >= lo)) ? d : 0;
         st.parts.forEach((p) => { p.style.transform = `translateX(${dx}px)`; });
         if (!can || !d) {
@@ -316,8 +322,21 @@ window.Fx = (() => {
         if (!st || e.pointerId !== st.pid) return;
         const s = st; st = null; if (!s.on) return;
         dragging = false; eat = true; setTimeout(() => { eat = false; }, 80);
-        if (e.type === 'pointerup' && s.arm) collapseAndRun(s, s.arm, s.mode);
-        else settleBack(s);
+        const now = performance.now(), dt = now - s.lastT;
+        if (e.type === 'pointerup' && e.clientX != null && dt > 0 && dt <= 80 && e.clientX !== s.lastX) {
+          const instV = (e.clientX - s.lastX) / dt;
+          s.vx = s.hasV && s.vx * instV > 0 ? s.vx * .4 + instV * .6 : instV;
+          s.hasV = true; s.lastX = e.clientX; s.lastT = now;
+        }
+        const fresh = s.hasV && (now - s.lastT) <= 80, vx = fresh ? s.vx : 0;
+        const d = s.dx > 0 ? 1 : s.dx < 0 ? -1 : 0;
+        const revFast = d !== 0 && (vx * d) <= -0.5;
+        const flick = s.can && d !== 0 && Math.abs(s.dx) >= 40 && (vx * d) >= 0.5;
+        const fireDir = e.type === 'pointerup' && !revFast ? (s.arm || (flick ? d : 0)) : 0;
+        if (fireDir) {
+          if (!s.arm) { s.bg?.classList?.add?.('hit'); buzz(14); }
+          collapseAndRun(s, fireDir, s.mode);
+        } else settleBack(s);
       };
       root.addEventListener('pointerup', end);
       root.addEventListener('pointercancel', end);

@@ -6,7 +6,7 @@ window.View = (() => {
   const jst = (ms) => new Date(ms + 324e5), iso = (d) => d.toISOString().slice(0, 10);
   const dayOf = (ms) => iso(jst(ms)), hm = (ms) => { const d = jst(ms); return d.getUTCHours() + ':' + pad(d.getUTCMinutes()); };
   const atOf = (ms) => { const d = jst(ms); return `${iso(d)}T${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`; };
-  const M = { span: '今日', T: dayOf(Date.now()), items: [], evs: [], lists: [], ask: false, hist: [], tab: '今日', memoView: 'メモ', tidy: '遅延', tidyOpen: false, list: null, skip: [], sel: null, mode: 'one', all: false, sh: null, drafts: {}, offline: false, loading: true, at: 0, days: [], streak: null, peak: 0, open: new Set(), openLists: new Set(), pinOpen: false, tidySeen: [], peek: null, tells: [], ti: 0, back: [], front: null, waiting: 0, stop: '', app: false, pair: false, install: false, inst: false, flt: { open: '', on: false, span: '', from: '', to: '', list: '', st: '' } };
+  const M = { span: '今日', T: dayOf(Date.now()), items: [], evs: [], lists: [], ask: false, hist: [], tab: '今日', memoView: 'メモ', memoSel: null, memoQ: '', tidy: '遅延', tidyOpen: false, list: null, skip: [], sel: null, mode: 'one', all: false, sh: null, drafts: {}, offline: false, loading: true, at: 0, days: [], streak: null, peak: 0, open: new Set(), openLists: new Set(), pinOpen: false, tidySeen: [], peek: null, tells: [], ti: 0, back: [], front: null, waiting: 0, stop: '', app: false, pair: false, install: false, inst: false, flt: { open: '', on: false, span: '', from: '', to: '', list: '', st: '' } };
   const num = (s) => Date.parse(s + 'T00:00:00Z'), diff = (s) => Math.round((num(s) - num(M.T)) / 864e5), day = (n) => iso(new Date(num(M.T) + n * 864e5));
   const md = (s) => { const d = new Date(num(s)); return `${d.getUTCMonth() + 1}/${d.getUTCDate()}(${'日月火水木金土'[d.getUTCDay()]})`; };
   const wcls = (w) => (w === 0 ? 'sun' : w === 6 ? 'sat' : '');
@@ -34,6 +34,10 @@ window.View = (() => {
   const by = (f) => (a, b) => (f(a) < f(b) ? -1 : f(a) > f(b) ? 1 : 0);
   const isMemoItem = (x) => !!x && !x.bad && (x.where === 'my' || x.where === 'inbox') && !x.due && !x.plan;
   const isArchItem = (x) => !!x && (x.arch === 1 || x.arch === true);
+  const canMemoArch = (x) => !!x && !x.done && !x.bad && !x.rep && !x.kl && isMemoItem(x) && !isArchItem(x) && !x.pin;
+  const canMemoUnarch = (x) => !!x && !x.done && !x.bad && !x.rep && !x.kl && isMemoItem(x) && isArchItem(x);
+  const canMemoDone = (x) => !!x && !x.done;
+  const canMemoDel = (x) => !!x && !x.rep;
   const memoSort = (a) => {
     const base = a.filter((x) => !x.addedAt).reverse(), added = a.filter((x) => x.addedAt).sort(by((x) => x.addedAt));
     const key = (x) => (!x.at ? '' : x.at.length >= 16 ? x.at.slice(0, 16) : x.at.slice(0, 10) + 'T');
@@ -220,20 +224,38 @@ window.View = (() => {
     const bar = `<div class="qflt"${show ? '' : ' hidden'}>${fltBarHtml(f)}</div>`;
     const pop = `<div class="qpop"${f.open ? '' : ' hidden'}>${fltPopHtml(f)}</div>`;
     const box = `<div class="qbox"><input type="search" id="q" aria-label="リストとタスクを探す" placeholder="検索" autocomplete="off"><button type="button" class="qclr" data-a="qclr" aria-label="検索を消す" hidden>${ic('x')}</button></div>`;
-    if (inView) return `<div class="qwrap">${bar + pop + box}</div>`;
+    if (inView) return `<div class="qwrap">${pop + bar + box}</div>`;
     const isArch = M.memoView === 'アーカイブ';
     const sw = `<button type="button" class="memo-arch-btn" data-a="memoView" aria-pressed="${isArch}" aria-label="${isArch ? 'メモに戻る' : 'アーカイブを見る'}">${ic('arch')}</button>`;
-    return `<div class="qwrap">${pop + bar}<div class="qrow">${box + sw}</div></div>`;
+    const selBtn = `<button type="button" class="memo-sel-btn" data-a="memoSel" aria-label="まとめて選ぶ">${ic('sel')}</button>`;
+    return `<div class="qwrap">${pop + bar}<div class="qrow">${box + sw + selBtn}</div></div>`;
+  };
+  const memoBulkHtml = () => {
+    const isArch = M.memoView === 'アーカイブ', ids = M.memoSel ? [...M.memoSel] : [], xs = ids.map(find).filter(Boolean), n = xs.length;
+    const canPrimary = n > 0 && xs.some(isArch ? canMemoUnarch : canMemoArch);
+    const canDone = n > 0 && xs.some(canMemoDone);
+    const canDel = n > 0 && xs.some(canMemoDel);
+    const primary = isArch
+      ? `<button type="button" class="mb-btn" data-a="memoBulk" data-v="unarchive" aria-label="メモに戻す"${canPrimary ? '' : ' disabled'}>${ic('undo')}</button>`
+      : `<button type="button" class="mb-btn" data-a="memoBulk" data-v="archive" aria-label="アーカイブ"${canPrimary ? '' : ' disabled'}>${ic('arch')}</button>`;
+    return `<div class="memo-bulk" role="toolbar" aria-label="まとめて操作"><button type="button" class="mb-btn mb-close" data-a="memoSelClose" aria-label="選ぶのをやめる">${ic('x')}</button><span class="mb-cnt" role="status" aria-label="${n}件選択">${n}</span><span class="mb-sp"></span>${primary}<button type="button" class="mb-btn mb-ok" data-a="memoBulk" data-v="done" aria-label="完了"${canDone ? '' : ' disabled'}>${ic('ok')}</button><button type="button" class="mb-btn mb-del" data-a="memoBulk" data-v="del" aria-label="削除"${canDel ? '' : ' disabled'}>${ic('del')}</button></div>`;
   };
   const V = {
     メモ() {
-      const isArch = M.memoView === 'アーカイブ', blank = M.loading && !M.at, a = G[isArch ? 'アーカイブ' : 'メモ'](), n = cnt(a);
+      const isArch = M.memoView === 'アーカイブ', blank = M.loading && !M.at, a = G[isArch ? 'アーカイブ' : 'メモ'](), n = cnt(a), selecting = !!M.memoSel;
       const head = top(isArch ? 'アーカイブ' : `メモ${blank ? '' : `<span class="tidy-tot" aria-label="${n}件">${n}</span>`}`, '', '');
       if (blank) return head + '<div class="card"><div class="sk" style="width:62%"></div><div class="sk" style="width:44%"></div><div class="sk" style="width:55%"></div></div>';
       if (!a.length) return head + `<div id="res"></div><div id="ls">${none(isArch ? 'アーカイブはないモ〜〜' : 'メモはないモ〜〜', 'rest')}</div>`;
       const memoDayH = (d) => ({ 0: '今日', '-1': '昨日' }[diff(d)] ?? mdH(d));
       const memoTm = (x) => (x.at && x.at.length >= 16 ? x.at.slice(11, 16) : '');
-      const memoRow = (x, inPin) => `<li class="row memo-row${x.done ? ' on' : ''}${!isArch && x.pin ? ' pinned' : ''}" data-id="${E(x.id)}" data-memo="1">${chk(x, `${E(x.t)}を完了`)}<button class="b" data-a="sheet" data-v="task" data-i="${E(x.id)}"><span><span class="t">${E(x.t)}</span></span>${!isArch && !inPin && x.pin ? `<span class="memo-pin" aria-label="固定済み">${ic('tack')}</span>` : ''}${memoTm(x) ? `<span class="memo-tm">${E(memoTm(x))}</span>` : ''}</button></li>`;
+      const memoRow = (x, inPin) => {
+        if (selecting) {
+          if (inPin) return `<li class="row memo-row memo-nosel${x.done ? ' on' : ''}${!isArch && x.pin ? ' pinned' : ''}" data-id="${E(x.id)}" data-memo="1"><span class="chk"><i>${ic('ok')}</i></span><div class="b"><span><span class="t">${E(x.t)}</span></span>${memoTm(x) ? `<span class="memo-tm">${E(memoTm(x))}</span>` : ''}</div></li>`;
+          const picked = M.memoSel.has(x.id);
+          return `<li class="row memo-row pick${picked ? ' picked' : ''}${x.done ? ' on' : ''}${!isArch && x.pin ? ' pinned' : ''}" data-id="${E(x.id)}" data-memo="1"><button class="b" style="padding-left:0" data-a="memoTick" data-v="${E(x.id)}" aria-pressed="${picked}"><span class="chk" style="flex:none"><i>${ic('ok')}</i></span><span><span class="t">${E(x.t)}</span></span>${!isArch && x.pin ? `<span class="memo-pin" aria-label="固定済み">${ic('tack')}</span>` : ''}${memoTm(x) ? `<span class="memo-tm">${E(memoTm(x))}</span>` : ''}</button></li>`;
+        }
+        return `<li class="row memo-row${x.done ? ' on' : ''}${!isArch && x.pin ? ' pinned' : ''}" data-id="${E(x.id)}" data-memo="1">${chk(x, `${E(x.t)}を完了`)}<button class="b" data-a="sheet" data-v="task" data-i="${E(x.id)}"><span><span class="t">${E(x.t)}</span></span>${!isArch && !inPin && x.pin ? `<span class="memo-pin" aria-label="固定済み">${ic('tack')}</span>` : ''}${memoTm(x) ? `<span class="memo-tm">${E(memoTm(x))}</span>` : ''}</button></li>`;
+      };
       const pinned = isArch ? [] : a.filter((x) => x.pin && (!x.done || x.hold)), pinCnt = cnt(pinned);
       const lead = pinned.find((x) => !x.done) || pinned[0];
       const pinBar = pinned.length ? `<section class="pin-bar${M.pinOpen ? ' open' : ''}"><button class="pin-hd" data-a="pinOpen" aria-expanded="${!!M.pinOpen}"><span class="pin-ic" aria-hidden="true">${ic('tack')}</span><span class="pin-lead">${E(lead.t)}</span><span class="pin-cnt">${pinCnt}件</span>${ic('r')}</button>${M.pinOpen ? `<ul class="pin-list">${pinned.map((x) => memoRow(x, 1)).join('')}</ul>` : ''}</section>` : '';
@@ -243,7 +265,7 @@ window.View = (() => {
         if (!groups.length || groups.at(-1).d !== d) groups.push({ d, items: [x] });
         else groups.at(-1).items.push(x);
       }
-      const body = groups.map((g) => `${g.d ? `<div class="memo-day">${memoDayH(g.d)}</div>` : ''}<div class="memo-cards">${g.items.map((x) => `<ul class="card memo-card">${memoRow(x, 0)}</ul>`).join('')}</div>`).join('');
+      const body = groups.map((g) => `${g.d ? `<div class="memo-day">${memoDayH(g.d)}</div>` : ''}<div class="memo-cards">${g.items.map((x) => `<ul class="card memo-card${selecting && M.memoSel.has(x.id) ? ' picked' : ''}">${memoRow(x, 0)}</ul>`).join('')}</div>`).join('');
       return head + `<div id="res"></div><div id="ls">${pinBar + body}</div>`;
     },
     今日() {
@@ -278,7 +300,7 @@ window.View = (() => {
         const items = live().filter((y) => y.where === l.i), activeCnt = cnt(items), op = M.openLists.has(l.i);
         return `<section class="card ls${op ? ' open' : ''}" data-card-key="ls-${E(l.i)}"><div class="pp-hd ls-hd"><button class="pp-toggle ls-toggle" data-a="lsOpen" data-v="${E(l.i)}" aria-expanded="${op}"><span class="pp-who-line"><span class="pp-name">${E(l.n)}</span><span class="pp-cnt">${activeCnt}件</span></span></button><button class="copy-btn ls-go" data-a="list" data-v="${E(l.i)}" aria-label="${E(l.n)}を開く">${ic('r')}</button></div>${op ? `<ul class="pp-items">${items.length ? items.map((x) => row(x)).join('') : '<li class="none" style="padding:16px">なし</li>'}</ul>` : ''}</section>`;
       }).join('');
-      return top('リスト', '', '') + backs() + qwrapHtml(1) + `<div id="res"></div><div id="ls">${tell()}<div class="list-groups">${groups}</div><button class="btn newlist-btn" style="margin-top:14px" data-a="sheet" data-v="newlist">新しいリスト</button></div>`;
+      return top('リスト', '', '') + backs() + `<div id="res"></div><div id="ls">${tell()}<div class="list-groups">${groups}</div><button class="btn newlist-btn" style="margin-top:14px" data-a="sheet" data-v="newlist">新しいリスト</button></div>`;
     },
     精算() {
       const a = live().filter((x) => x.where === 'pay'), restPay = a.filter((x) => !x.who), at = (x) => (x.reg ? `${x.reg.slice(0, 4)}/${+x.reg.slice(5, 7)}/${+x.reg.slice(8)}` : '');
@@ -452,6 +474,7 @@ ${trip ? `<ul class="card" style="margin-top:20px">${[['行き', 'from'], ['帰�
       return ['ホーム画面に置く', `<div class="home-s">${body}${err}${cut}</div>`];
     },
     unpair: () => ['このアプリの接続を切る', `<div class="home-s">${err}<button class="btn del" data-a="unpair">接続を切る</button><button class="btn" data-a="hide">やめる</button></div>`],
+    memoDel: (x, i) => { const n = i ? i.split(',').filter(Boolean).length : 0; return ['', `<button class="btn danger" data-a="del" data-i="${E(i)}">${n}件を削除</button>`]; },
     help: () => Guide.view()
   };
   const tidyParts = () => {
@@ -485,5 +508,5 @@ ${trip ? `<ul class="card" style="margin-top:20px">${[['行き', 'from'], ['帰�
     return { head, body: b };
   };
 
-  return { note, memo, M, V, S, G, E, tells, ic, cnt, rest, dueBadge, TIDY, tidyParts, kindOf, chips, pickCal, recentWho, gotRows, chain, hx, payText, kept, sub, pastDays, row, score, DIR, vx, season, streak, fin, live, late, find, name, day, dayOf, hm, atOf, md, dn, diff, yen, taskInit, taskDirty, fltActive, fltRange, filterItems, fltBarHtml, fltPopHtml, qwrapHtml };
+  return { note, memo, M, V, S, G, E, tells, ic, cnt, rest, dueBadge, TIDY, tidyParts, kindOf, chips, pickCal, recentWho, gotRows, chain, hx, payText, kept, sub, pastDays, row, score, DIR, vx, season, streak, fin, live, late, find, name, day, dayOf, hm, atOf, md, dn, diff, yen, taskInit, taskDirty, fltActive, fltRange, filterItems, fltBarHtml, fltPopHtml, qwrapHtml, memoBulkHtml, canMemoArch, canMemoUnarch, canMemoDone, canMemoDel };
 })();
