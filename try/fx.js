@@ -276,7 +276,7 @@ window.Fx = (() => {
         const dx0 = e.clientX - st.x0, dy0 = e.clientY - st.y0;
         if (!st.on) {
           if (Math.abs(dy0) > 10 && Math.abs(dy0) > Math.abs(dx0)) { st = null; return; }
-          if (Math.abs(dx0) < 10 || Math.abs(dx0) <= Math.abs(dy0) * 1.2) return;
+          if (Math.abs(dx0) < 18 || Math.abs(dx0) < Math.abs(dy0) * 1.8) return;
           st.on = dragging = true;
           held?.classList.remove('dn'); held = null;
           st.row.classList?.remove?.('holding');
@@ -294,7 +294,7 @@ window.Fx = (() => {
           st.vx = st.hasV && st.vx * instV > 0 ? st.vx * .4 + instV * .6 : instV;
           st.hasV = true; st.lastX = e.clientX; st.lastT = now;
         }
-        const w = st.row.offsetWidth || 340, th = Math.max(88, Math.round(w * .32)), lo = Math.max(70, Math.round(w * .26));
+        const w = st.row.offsetWidth || 340, th = Math.max(130, w * .42), lo = Math.max(110, w * .36);
         const d = dx0 > 0 ? 1 : dx0 < 0 ? -1 : 0;
         const mode = d < 0 ? (opts.leftMode ? opts.leftMode(st.id, st.row) : (!opts.canDel || opts.canDel(st.id) ? 'del' : '')) : '';
         const can = d > 0 || (d < 0 && !!mode);
@@ -331,7 +331,7 @@ window.Fx = (() => {
         const fresh = s.hasV && (now - s.lastT) <= 80, vx = fresh ? s.vx : 0;
         const d = s.dx > 0 ? 1 : s.dx < 0 ? -1 : 0;
         const revFast = d !== 0 && (vx * d) <= -0.5;
-        const flick = s.can && d !== 0 && Math.abs(s.dx) >= 40 && (vx * d) >= 0.5;
+        const flick = s.can && d !== 0 && Math.abs(s.dx) >= 80 && (vx * d) >= 0.9;
         const fireDir = e.type === 'pointerup' && !revFast ? (s.arm || (flick ? d : 0)) : 0;
         if (fireDir) {
           if (!s.arm) { s.bg?.classList?.add?.('hit'); buzz(14); }
@@ -428,7 +428,7 @@ window.Fx = (() => {
       this.sheetDrag(sheet, {
         canStart: (target) => {
           const ph = document.querySelector('#phone');
-          if (ph?.classList.contains('kb')) return false;
+          if (ph?.classList.contains('kb') || sheet.closest('#shade.top-menu')) return false;
           if (target.closest('input:not(.hx>input),textarea,.dg,.ms,.chips,.who-chips')) return false;
           return true;
         },

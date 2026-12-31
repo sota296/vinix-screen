@@ -353,11 +353,29 @@
     if (r.top < q.top + 74) s.scrollTop += r.top - q.top - 74; else if (r.bottom > qb - foot - 12) s.scrollTop += r.bottom - qb + foot + 12;
   };
 
+  const popAnchor = (n) => n === 'notices' ? '.tools .bell' : n === 'more' ? '.tools [data-v="more"]' : '';
+  const placeMenu = () => {
+    const selector = popAnchor(M.sh?.n);
+    if (!selector) return;
+    const button = $(selector);
+    if (!button) return;
+    const shade = $('#shade'), frame = shade.getBoundingClientRect(), r = button.getBoundingClientRect();
+    shade.style.setProperty('--menu-right', Math.max(16, frame.right - r.right) + 'px');
+    shade.style.setProperty('--menu-top', r.bottom - frame.top + 6 + 'px');
+    shade.style.setProperty('--menu-center', r.width / 2 + 'px');
+    back = button;
+  };
+  addEventListener('resize', placeMenu);
   const drawSheet = (stay) => {
     const [t, b] = S[M.sh.n](M.sh.i ? find(M.sh.i.split(',')[0]) : undefined, M.sh.i || ''), s = $('#sheet');
     const y = stay ? s.scrollTop : 0;
     const hd = t && typeof t === 'object' && t.input ? `<h2 id="sht" class="sr" tabindex="-1">編集</h2>${t.input}` : `<h2 id="sht" tabindex="-1">${E(t)}</h2>`;
-    s.innerHTML = `<header><i class="grip"></i>${hd}<button class="x" data-a="hide" aria-label="閉じる">${ic('x')}</button></header>${b}${b.includes('class="foot') ? '' : '<div style="height:calc(24px + env(safe-area-inset-bottom,0px))"></div>'}`;
+    const menu = !!popAnchor(M.sh.n);
+    $('#shade').classList.toggle('top-menu', menu);
+    if (menu) {
+      placeMenu();
+      s.innerHTML = `<h2 id="sht" tabindex="-1"${M.sh.notices?.length === 0 ? '' : ' class="sr"'}>${E(t)}</h2>${b}`;
+    } else s.innerHTML = `<header><i class="grip"></i>${hd}<button class="x" data-a="hide" aria-label="閉じる">${ic('x')}</button></header>${b}${b.includes('class="foot') ? '' : '<div style="height:calc(24px + env(safe-area-inset-bottom,0px))"></div>'}`;
     if (stay) s.scrollTop = y;
     else { s.style.transform = ''; s.style.animation = 'none'; s.offsetWidth; s.style.animation = ''; s.scrollTop = 0; $('#sht').focus({ preventScroll: true }); }
   }, reguide = () => { if (M.sh?.n === 'help') drawSheet(1); };
@@ -476,6 +494,8 @@
     if (performance.now() < ops.lock() && b?.dataset.a !== 'undo') return;
     if (b) {
       if (b.disabled || !A[b.dataset.a]) return;
+      const anchor = popAnchor(M.sh?.n);
+      if (anchor && b.matches(anchor)) return hide();
       if (b.dataset.a === 'undo' && tray.contains?.(b)) {
         const k = M.hist.indexOf(currentToast?.history);
         if (!canUndoToast(currentToast, k)) return showToast();
