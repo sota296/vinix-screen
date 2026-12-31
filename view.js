@@ -154,11 +154,11 @@ window.View = (() => {
       if (M.span !== '今日') {
         const soon = G.soon(), when = (x) => [x.due, x.plan].filter((v) => v && v > M.T).sort()[0];
         const days = [1, 2, 3, 4, 5, 6, 7].map((n) => { const d = day(n); return [n, d, soon.filter((x) => when(x) === d)]; }).filter((a) => a[2].length);
-        return head + (days.map(([n, d, t]) => `<section class="day"><h2>${n < 2 ? `明日<span>${md(d)}</span>` : md(d)}</h2><ul class="card">${t.map((x) => row(x, x.due === d ? `期限${x.time ? ' ' + x.time : ''}` : x.due ? `期限 ${dn(x.due)}` : '')).join('')}</ul></section>`).join('') || none('1週間、何もないモ〜〜', 'calm'));
+        return head + (days.map(([n, d, t]) => `<section class="day"><h2>${n < 2 ? `明日<span>${md(d)}</span>` : md(d)}</h2><ul class="card">${t.map((x) => row(x, x.due === d ? `期限${x.time ? ' ' + x.time : ''}` : x.due ? `期限 ${dn(x.due)}` : '')).join('')}</ul></section>`).join('') || none('1週間、何もないモ〜〜', 'rest'));
       }
       const todo = G.due().concat(G.plan()), rows = M.all ? todo : todo.slice(0, 7), e = ev.filter((x) => x.d === M.T && !past(x)), gone = ev.filter((x) => x.d === M.T && past(x)), old = G['期限切れ'](), late = G['遅延'](), f = fin().filter((x) => !x.hold).sort(by((x) => String(x.done).padStart(5, '0'))), nf = f.length + gone.length;
       return head + (e.length ? `<section><h2 class="sr">予定</h2>${evs(e)}</section>` : '') +
-        `<section class="todo"><h2 class="sr">やること</h2>${todo.length ? `<ul class="card">${rows.map((x) => row(x)).join('')}${todo.length > rows.length ? `<li class="row p"><button class="b" data-a="all"><span class="ask">残り${todo.length - rows.length}件を表示</span></button></li>` : ''}</ul>` : none(done ? 'おつかれさまだモ〜〜' : '何もないモ〜〜', done ? 'joy' : 'calm')}</section>` +
+        `<section class="todo"><h2 class="sr">やること</h2>${todo.length ? `<ul class="card">${rows.map((x) => row(x)).join('')}${todo.length > rows.length ? `<li class="row p"><button class="b" data-a="all"><span class="ask">残り${todo.length - rows.length}件を表示</span></button></li>` : ''}</ul>` : none(done ? 'おつかれさまだモ〜〜' : '何もないモ〜〜', done ? 'joy' : 'rest')}</section>` +
         (cnt(old) + cnt(late) ? `<ul class="card gap">${[['期限切れ', old], ['遅延', late]].filter((a) => cnt(a[1])).map(([k, a]) => link(k, `<span class="cnt">${cnt(a)}</span>`, 'tidy', k)).join('')}</ul>` : '') +
         (nf ? `<details class="card gap"><summary><span>終わったもの</span><span class="n" style="flex:none">${nf}</span>${ic('r')}</summary>${gone.length ? evs(gone, 1) : ''}<ul>${f.map((x) => row(x, '')).join('')}</ul></details>` : '');
     },
