@@ -91,7 +91,7 @@ window.Net = (() => {
   function reopen() {
     if (Date.now() - read('re', 0) < 60000) return;
     write('re', Date.now());
-    if (window.liff.isInClient()) location.replace('https://liff.line.me/' + C.liff + '?' + new URLSearchParams([['d', read('d', '')], ...['p', 'e', 'f', 's'].map((k) => [k, params().get(k)])].filter((q) => q[1])));
+    if (window.liff.isInClient()) location.replace('https://liff.line.me/' + C.liff + '/try/?' + new URLSearchParams([['d', read('d', '')], ...['p', 'e', 'f', 's'].map((k) => [k, params().get(k)])].filter((q) => q[1])));
     else { if (window.liff.isLoggedIn()) window.liff.logout(); window.liff.login({ redirectUri: location.href }); }
   }
 
