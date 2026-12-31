@@ -204,11 +204,71 @@ window.AppActions = (() => {
         op({ i: 'undo', a: '未完了に戻した', t: x.t }, [v], () => { delete x.done; delete x.hold; });
       },
       plan(v, e) { if (e.getAttribute('aria-pressed') === 'true' && !M.drafts['task' + e.dataset.i]) return hide(); setPlan(e.dataset.i, v, e.dataset.f, e.dataset.y || M.sh?.y); },
-      save(v, e) {
-        const x = find(e.dataset.i), t = $('#tn').value.trim(), d = $('#td').value; if (!x) return hide();
-        if (!t) return bad('名前を書いてモ〜〜', '#tn'); if (d && d < M.T && d !== x.due) return bad('期限は今日からあとの日にしてモ〜〜', '#td');
-        if (t === x.t && d === (x.due || '')) { keep('task' + x.id); return hide(); }
-        const mv = x.where !== 'my' && d; const du = d !== (x.due || ''), dt = d ? `期限 ${dn(d)}` : '期限なし'; op({ i: !du ? 'pen' : d ? { d } : 'none', a: t !== x.t ? '名前を変えた' : dt, x: [t !== x.t && du && dt, mv && 'タスクへ移動'].filter(Boolean).join('・'), t }, [x.id], () => { x.t = t; d ? x.due = d : delete x.due; if (mv) { x.where = 'my'; delete x.hint; } });
+      tplan(v) {
+        const s = M.sh, x = find(s?.i); if (!s?.ed || !x) return;
+        if (s.ed.plan === v) { if (!x.rep) s.ed.plan = ''; }
+        else { s.ed.plan = v; s.ed.list = ''; }
+        s.cal = ''; s.mon = ''; bad(''); drawSheet(1);
+      },
+      tcal(v) {
+        const s = M.sh; if (!s?.ed) return;
+        s.cal = s.cal === v ? '' : v; s.mon = ''; bad(''); drawSheet(1); Fx.mons();
+      },
+      tday(v) {
+        const s = M.sh, x = find(s?.i); if (!s?.ed || !x || !s.cal) return;
+        if (v && v < M.T) return bad('今日より前の日は選べないモ〜〜');
+        const k = s.cal;
+        if (!v || s.ed[k] === v) { if (!(k === 'plan' && x.rep)) s.ed[k] = ''; }
+        else { s.ed[k] = v; s.ed.list = ''; }
+        const ms = $('#sheet .ms'), sx = ms ? ms.scrollLeft : 0;
+        if (v) s.mon ||= $('#sheet .ms [aria-pressed=true]')?.dataset.v;
+        bad(''); drawSheet(1);
+        const ms2 = $('#sheet .ms'); if (ms2) ms2.scrollLeft = sx;
+        if (v && s.ed[k] === v) Fx.pop($('#sheet .dg [aria-pressed=true]'));
+      },
+      tlist(v) {
+        const s = M.sh, x = find(s?.i); if (!s?.ed || !x || x.rep || x.kl) return;
+        if (s.ed.list === v) s.ed.list = '';
+        else { s.ed.list = v; s.ed.plan = ''; s.ed.due = ''; s.cal = ''; s.mon = ''; }
+        bad(''); drawSheet(1);
+      },
+      taskOk() {
+        const s = M.sh, x = find(s?.i); if (!s?.ed || !x) return hide();
+        const ed = s.ed, ed0 = s.ed0, why = x.kl || x.rep;
+        if (!why && $('#tn')) ed.t = $('#tn').value.trim();
+        if (!why && !ed.t) return bad('名前を書いてモ〜〜', '#tn');
+        if (!why && ed.t.length > 500) return bad('長すぎるモ〜〜。500文字までにしてモ〜〜', '#tn');
+        if (ed.plan && ed.plan < M.T && ed.plan !== ed0.plan) return bad('今日より前の日は選べないモ〜〜');
+        if (ed.due && ed.due < M.T && ed.due !== ed0.due) return bad('期限は今日からあとの日にしてモ〜〜');
+        const T = !why && ed.t !== ed0.t, P = ed.plan !== ed0.plan, D = !why && ed.due !== ed0.due, L = !why && ed.list !== ed0.list;
+        if (!T && !P && !D && !L) return hide();
+        const fmt = (v) => (diff(v) < 2 ? dn(v) : md(v));
+        if (L && ed.list) {
+          return op({ i: 'list', a: name(ed.list), x: T ? '名前も変えた' : '', t: ed.t }, [x.id], () => { if (T) x.t = ed.t; toList(x, ed.list); });
+        }
+        if (L && !ed.list && !ed.plan && !ed.due) {
+          return op({ i: 'none', a: 'メモ', x: T ? '名前も変えた' : '', t: ed.t }, [x.id], () => {
+            if (T) x.t = ed.t;
+            x.where = 'my';
+            for (const k of ['plan', 'due', 'late', 'done', 'hold', 'hint']) delete x[k];
+            if (!x.kl) delete x.time;
+          });
+        }
+        if (P || D) {
+          const end = D ? (ed.due ? `期限 ${fmt(ed.due)}` : '期限なし') : '';
+          const a = P ? (ed.plan ? fmt(ed.plan) : ed.due ? 'やる日なし' : 'メモ') : end;
+          const ex = [P && end, T && '名前も変えた'].filter(Boolean).join('・');
+          const icn = P && ed.plan ? { d: ed.plan } : D && ed.due ? { d: ed.due } : 'none';
+          return op({ i: icn, a, x: ex, t: ed.t }, [x.id], () => {
+            if (T) x.t = ed.t;
+            if (s.y && ed.plan) x.wish = 1;
+            x.where = 'my';
+            if (P) { delete x.late; if (ed.plan) x.plan = ed.plan; else delete x.plan; }
+            if (D) { if (ed.due) x.due = ed.due; else { delete x.due; if (!x.kl) delete x.time; } }
+            for (const k of ['done', 'hold', 'hint']) delete x[k];
+          });
+        }
+        op({ i: 'pen', a: '名前を変えた', t: ed.t }, [x.id], () => { x.t = ed.t; });
       },
       to(v, e) { const a = e.dataset.i.split(',').filter(find); if (a.length) op({ i: 'list', a: name(v), t: nm(a) }, a, () => a.map(find).forEach((x) => { if (a.length === 1) take(x); toList(x, v); })); },
       del(v, e) { const a = e.dataset.i.split(',').filter(find); if (a.length) op({ i: 'del', a: '削除', t: nm(a) }, a, () => { M.items = M.items.filter((x) => !a.includes(x.id)); }, undefined, 'down'); },

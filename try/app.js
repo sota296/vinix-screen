@@ -249,9 +249,11 @@
 
   const drawSheet = (stay) => {
     const [t, b] = S[M.sh.n](M.sh.i ? find(M.sh.i.split(',')[0]) : undefined, M.sh.i || ''), s = $('#sheet');
+    const y = stay ? s.scrollTop : 0;
     const hd = t && typeof t === 'object' && t.input ? `<h2 id="sht" class="sr" tabindex="-1">編集</h2>${t.input}` : `<h2 id="sht" tabindex="-1">${E(t)}</h2>`;
-    s.innerHTML = `<header><i class="grip"></i>${hd}<button class="x" data-a="hide" aria-label="閉じる">${ic('x')}</button></header>${b}${b.includes('class="foot"') ? '' : '<div style="height:calc(24px + env(safe-area-inset-bottom,0px))"></div>'}`;
-    if (!stay) { s.style.transform = ''; s.style.animation = 'none'; s.offsetWidth; s.style.animation = ''; s.scrollTop = 0; $('#sht').focus({ preventScroll: true }); }
+    s.innerHTML = `<header><i class="grip"></i>${hd}<button class="x" data-a="hide" aria-label="閉じる">${ic('x')}</button></header>${b}${b.includes('class="foot') ? '' : '<div style="height:calc(24px + env(safe-area-inset-bottom,0px))"></div>'}`;
+    if (stay) s.scrollTop = y;
+    else { s.style.transform = ''; s.style.animation = 'none'; s.offsetWidth; s.style.animation = ''; s.scrollTop = 0; $('#sht').focus({ preventScroll: true }); }
   }, reguide = () => { if (M.sh?.n === 'help') drawSheet(1); };
   const open = (n, i, w, quiet) => {
     let k; if (n.startsWith('trip:')) { [, k] = n.split(':'); i = n.slice(6 + k.length); n = 'trip'; }
@@ -261,6 +263,7 @@
     if (!M.sh) back = document.activeElement;
     const d = M.drafts.add, ok = (v) => v === 'inbox' || v === 'my' || M.lists.some((l) => l.i === v), openL = M.tab === 'リスト' && !M.list && M.openLists?.size === 1 ? [...M.openLists][0] : '', memoAdd = n === 'add' && !w && M.tab === 'メモ';
     M.sh = { n, i, k, text: d?.t || '', w: memoAdd ? 'inbox' : w || (M.tab === 'リスト' && (M.list || openL)) || (ok(d?.w) ? d.w : 'inbox'), plan: memoAdd ? '' : d?.plan >= M.T ? d.plan : '', dl: memoAdd ? '' : d?.dl >= M.T ? d.dl : '', got: [], fix: null, pick: '', open: -1, f: x ? { ...x } : { dir: '', who: '', what: '', put: '', ...M.drafts.pay } };
+    if (n === 'task' && x) { M.sh.ed0 = View.taskInit(x); M.sh.ed = { ...M.sh.ed0 }; M.sh.cal = ''; }
     if (n === 'date' || n === 'ddate') { const o = i.includes(',') ? {} : x, dd = M.drafts['task' + i]?.due ?? o.due; M.sh.side = n === 'date' ? 'plan' : 'due'; M.sh.v0 = { plan: o.where === 'my' && o.plan >= M.T ? o.plan : '', due: dd >= M.T ? dd : '' }; M.sh.v = { ...M.sh.v0 }; }
     clearTimeout(bye); resetKb(); $('#shade').classList.remove('bye'); $('#shade').hidden = false; syncInert();
     hush(); drawSheet(); Fx.mons(); $('#sheet').dataset.d = ''; $('#sheet').classList.remove('pick'); $('#sheet').classList.toggle('low', n === 'add'); if (n === 'add') words(); if ($('#amt')) form();
@@ -363,9 +366,9 @@
   document.addEventListener('input', (e) => {
     if (e.target.id === 'code') return syncPair();
     if (e.target.id === 'q') return search(); const s = M.sh; if (!s) return;
-    if (e.target.id === 'far') { const v = e.target.value; if (v) s.mon = v.slice(0, 7); if (v) s.n === 'add' ? A.strip(v) : A.day(v); return; }
+    if (e.target.id === 'far') { const v = e.target.value; if (v) s.mon = v.slice(0, 7); if (v) s.n === 'add' ? A.strip(v) : s.n === 'task' ? A.tday(v) : A.day(v); return; }
     if (e.target.id === 'ad') { addKeep(); words(); }
-    if (s.n === 'task' && $('#tn')) { const x = find(s.i), d = { t: $('#tn').value, due: $('#td').value }; if (x) keep('task' + x.id, d.t === x.t && d.due === (x.due || '') ? null : d); const g = $('#sheet [data-a=save]'); if (g && x) g.disabled = !M.drafts['task' + x.id]; }
+    if (s.n === 'task' && $('#tn') && s.ed) { s.ed.t = $('#tn').value; const g = $('#sheet [data-a=taskOk]'); if (g) g.disabled = !View.taskDirty(s.ed, s.ed0); }
     if (['who', 'what', 'amt'].includes(e.target.id)) form();
     if (s.n === 'place' && $('#pl')) keep('place' + s.i, $('#pl').value);
   });
@@ -434,7 +437,6 @@ const writing = () => /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName) 
   const u0 = lastUi(); let startTidy = false;
   if (u0) {
     const tab = ['メモ', '今日', 'リスト', '精算'].includes(u0.tab) ? u0.tab : '今日';
-    startTidy = !!u0.tidyOpen || u0.tab === '整理';
     Object.assign(M, { tab, span: u0.span, tidy: TIDY.includes(u0.tidy) ? u0.tidy : TIDY[0], mode: u0.mode, list: u0.list });
     if (M.list && !M.lists.some((l) => l.i === M.list)) M.list = null;
   } else if (goal.tidy) { M.tab = '今日'; startTidy = true; } else if (goal.tab) M.tab = goal.tab;
