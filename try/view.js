@@ -35,6 +35,8 @@ window.View = (() => {
   const isMemoItem = (x) => !!x && !x.bad && (x.where === 'my' || x.where === 'inbox') && !x.due && !x.plan;
   M.finishing = new Map();
   const isArchItem = (x) => !!x && (x.arch === 1 || x.arch === true || (x.hold && M.finishing.get(x.id)?.arch));
+  // 移動の保存は即時。印を見せる間だけ元の一覧に置く。
+  const shownInArchive = (x) => M.finishing.get(x.id)?.fromArchive ?? isArchItem(x);
   const canMemoPin = (x) => isMemoItem(x) && !x.done && !x.arch;
   const canMemoArch = (x) => !!x && !x.done && !x.bad && !x.rep && !x.kl && isMemoItem(x) && !isArchItem(x) && !x.pin;
   const canMemoUnarch = (x) => !!x && !x.done && !x.bad && !x.rep && !x.kl && isMemoItem(x) && isArchItem(x);
@@ -49,8 +51,8 @@ window.View = (() => {
     due: () => my().filter((x) => x.due === M.T).sort(by((x) => (x.time || '99').padStart(5, '0'))),
     plan: () => my().filter((x) => x.plan === M.T && x.due !== M.T && !late(x)),
     soon: () => my().filter((x) => { const s = [x.due, x.plan].filter((v) => v && v > M.T).sort()[0]; return s && diff(s) <= 7 && x.due !== M.T && x.plan !== M.T && !late(x) && !(x.due && x.due < M.T); }).sort(by((x) => [x.due, x.plan].filter((v) => v && v > M.T).sort()[0])),
-    'メモ': () => memoSort(live().filter((x) => isMemoItem(x) && !isArchItem(x))),
-    'アーカイブ': () => memoSort(live().filter((x) => isMemoItem(x) && isArchItem(x))),
+    'メモ': () => memoSort(live().filter((x) => isMemoItem(x) && !shownInArchive(x))),
+    'アーカイブ': () => memoSort(live().filter((x) => isMemoItem(x) && shownInArchive(x))),
     '遅延': () => my().filter((x) => late(x) && !(x.due && x.due <= M.T)).sort((a, b) => late(b)[0] - late(a)[0]),
     '期限切れ': () => my().filter((x) => x.due && x.due < M.T && !(x.plan && (x.plan > M.T || (x.plan === M.T && !late(x))))).sort(by((x) => x.due))
   };
@@ -71,7 +73,13 @@ window.View = (() => {
     return a.filter(Boolean).join('、');
   };
   /* 丸は本物のスイッチ（見えない）。iPhone では、指で押すと本体がふるえる。 */
-  const chk = (x, say) => (x.hold && M.finishing.has(x.id) ? `<span class="sw-bg sw-ok hit completed" aria-hidden="true">${ic('ok')}</span>` : '') + `<span class="chk"><i>${ic('ok')}</i><input type="checkbox" switch data-a="done" data-v="${E(x.id)}"${x.done ? ' checked' : ''} aria-label="${say}"></span>`;
+  const mark = (x) => {
+    const effect = M.finishing.get(x.id);
+    if (!effect || (!x.hold && effect.fromArchive == null)) return '';
+    const [color, icon] = effect.fromArchive == null ? ['ok', 'ok'] : effect.fromArchive ? ['unarch', 'undo'] : ['arch', 'arch'];
+    return `<span class="sw-bg sw-${color} hit completed" aria-hidden="true">${ic(icon)}</span>`;
+  };
+  const chk = (x, say) => mark(x) + `<span class="chk"><i>${ic('ok')}</i><input type="checkbox" switch data-a="done" data-v="${E(x.id)}"${x.done ? ' checked' : ''} aria-label="${say}"></span>`;
   /** 押すと iPhone がふるえるボタン。決まる瞬間だけに使う（タブや開く・閉じるには使わない）。 */
   const hx = (b) => `<span class="hx">${b}<input type="checkbox" switch tabindex="-1" aria-hidden="true"></span>`;
   const rowBadge = (x) => {
@@ -151,7 +159,7 @@ window.View = (() => {
     }).join('')}</ul>`;
   };
   const fin = () => M.items.filter((x) => x.done && x.where !== 'pay');
-  /** 今日の分：終わった数と、全部の数（今日タブの今日まで・やることの未完了を数える。やり残しカード分は含めない） */
+  /** 今日の分：終わった数と、全部の数（今日タブの今日まで・やることの未完了を数える。整理ボタンの分は含めない） */
   const score = () => { const left = cnt(my().filter((x) => (x.due && x.due <= M.T) || (x.plan === M.T && !late(x)))), done = fin().length; return { left, done, all: left + done }; };
 
   /* ---- 精算の数え方。もらう分とはらう分は、混ぜずに両方見せる ---- */
@@ -263,6 +271,11 @@ window.View = (() => {
       : `<button type="button" class="mb-btn" data-a="memoBulk" data-v="archive" aria-label="アーカイブ"${canPrimary ? '' : ' disabled'}>${ic('arch')}</button>`;
     return `<div class="memo-bulk" role="toolbar" aria-label="まとめて操作"><button type="button" class="mb-btn mb-close" data-a="memoSelClose" aria-label="選ぶのをやめる">${ic('x')}</button><span class="mb-cnt" role="status" aria-label="${n}件選択">${n}</span>${pin}${primary}<button type="button" class="mb-btn mb-ok" data-a="memoBulk" data-v="done" aria-label="完了"${canDone ? '' : ' disabled'}>${ic('ok')}</button><button type="button" class="mb-btn mb-del" data-a="memoBulk" data-v="del" aria-label="削除"${canDel ? '' : ' disabled'}>${ic('del')}</button></div>`;
   };
+  const tidyButton = () => {
+    if (M.tab !== '今日' || M.span !== '今日' || M.tidyOpen || (M.loading && !M.at)) return '';
+    const n = cnt(G['遅延']());
+    return n ? `<button class="leftover" data-a="tidyOpen" data-v="遅延"><span>整理する</span><span class="n">${n}件</span>${ic('r')}</button>` : '';
+  };
   const V = {
     メモ() {
       const isArch = M.memoView === 'アーカイブ', blank = M.loading && !M.at, a = G[isArch ? 'アーカイブ' : 'メモ'](), n = cnt(a), selecting = !!M.memoSel;
@@ -303,12 +316,11 @@ window.View = (() => {
         const days = [1, 2, 3, 4, 5, 6, 7].map((n) => { const d = day(n); return [n, d, soon.filter((x) => when(x) === d)]; }).filter((a) => a[2].length);
         return head + (days.map(([n, d, t]) => `<section class="day"><h2>${n < 2 ? `明日<span>${mdH(d)}</span>` : mdH(d)}</h2><div class="task-cards">${t.map((x) => `<ul class="card task-card">${row(x, x.due === d ? `期限${x.time ? ' ' + x.time : ''}` : x.due ? `期限 ${dn(x.due)}` : '')}</ul>`).join('')}</div></section>`).join('') || none('1週間、何もないモ〜〜', 'rest'));
       }
-      const dueList = my().filter((x) => x.due && x.due <= M.T).sort(by((x) => `${x.due} ${(x.time || '99').padStart(5, '0')}`)), planList = my().filter((x) => x.plan === M.T && !(x.due && x.due <= M.T) && !late(x)), rows = M.all ? planList : planList.slice(0, 7), e = ev.filter((x) => x.d === M.T && !past(x)), lateCnt = cnt(G['遅延']()), overCnt = cnt(G['期限切れ']()), tidyRow = !lateCnt && overCnt ? `<li class="row p tidy-enter"><button class="b tidy-enter-btn" data-a="tidyOpen"><span class="ask">整理</span>${ic('r')}</button></li>` : '', leftoverCard = lateCnt ? `<button class="leftover" data-a="tidyOpen" data-v="遅延"><span>やり残し</span><span class="n">${lateCnt}件</span>${ic('r')}</button>` : '', f = fin().filter((x) => !x.hold).sort(by((x) => String(x.done).padStart(5, '0'))), nf = f.length;
+      const dueList = my().filter((x) => x.due && x.due <= M.T).sort(by((x) => `${x.due} ${(x.time || '99').padStart(5, '0')}`)), planList = my().filter((x) => x.plan === M.T && !(x.due && x.due <= M.T) && !late(x)), rows = M.all ? planList : planList.slice(0, 7), e = ev.filter((x) => x.d === M.T && !past(x)), lateCnt = cnt(G['遅延']()), overCnt = cnt(G['期限切れ']()), tidyRow = !lateCnt && overCnt ? `<li class="row p tidy-enter"><button class="b tidy-enter-btn" data-a="tidyOpen"><span class="ask">整理</span>${ic('r')}</button></li>` : '', f = fin().filter((x) => !x.hold).sort(by((x) => String(x.done).padStart(5, '0'))), nf = f.length;
       return head + (e.length ? `<section><h2 class="sr">予定</h2>${evs(e)}</section>` : '') +
         (dueList.length ? `<section class="due"><h2 class="sr">今日まで</h2><div class="task-cards">${dueList.map((x) => `<ul class="card task-card due-card">${row(x)}</ul>`).join('')}${tidyRow ? `<ul class="card">${tidyRow}</ul>` : ''}</div></section>` : '') +
         (planList.length || !dueList.length ? `<section class="todo"><h2 class="sr">やること</h2>${planList.length ? `<div class="task-cards">${rows.map((x) => `<ul class="card task-card">${row(x)}</ul>`).join('')}${planList.length > rows.length ? `<ul class="card"><li class="row p"><button class="b" data-a="all"><span class="ask">残り${planList.length - rows.length}件を表示</span></button></li></ul>` : ''}</div>` : none(done ? 'おつかれさまだモ〜〜' : '何もないモ〜〜', done ? 'joy' : 'rest')}</section>` : '') +
-        (nf ? `<details class="card gap"><summary><span>終わったもの</span><span class="n" style="flex:none">${nf}</span>${ic('r')}</summary><ul>${f.map((x) => row(x, '')).join('')}</ul></details>` : '') +
-        leftoverCard;
+        (nf ? `<details class="done-list gap"><summary>${ic('ok')}<span>完了 ${nf}</span>${ic('r')}</summary><ul class="card">${f.map((x) => row(x, '')).join('')}</ul></details>` : '');
     },
     整理() {
       const p = tidyParts();
@@ -536,5 +548,5 @@ ${trip ? `<ul class="card" style="margin-top:20px">${[['行き', 'from'], ['帰�
     return { head, body: b };
   };
 
-  return { note, memo, M, V, S, G, E, tells, ic, cnt, rest, dueBadge, TIDY, tidyParts, kindOf, chips, pickCal, recentWho, gotRows, chain, hx, payText, kept, sub, pastDays, row, score, DIR, vx, season, streak, fin, live, late, find, name, day, dayOf, hm, atOf, md, dn, diff, yen, taskInit, taskDirty, fltActive, fltRange, filterItems, fltBarHtml, fltPopHtml, qwrapHtml, memoBulkHtml, canMemoPin, canMemoArch, canMemoUnarch, canMemoDone, canMemoDel };
+  return { tidyButton, note, memo, M, V, S, G, E, tells, ic, cnt, rest, dueBadge, TIDY, tidyParts, kindOf, chips, pickCal, recentWho, gotRows, chain, hx, payText, kept, sub, pastDays, row, score, DIR, vx, season, streak, fin, live, late, find, name, day, dayOf, hm, atOf, md, dn, diff, yen, taskInit, taskDirty, fltActive, fltRange, filterItems, fltBarHtml, fltPopHtml, qwrapHtml, memoBulkHtml, canMemoPin, canMemoArch, canMemoUnarch, canMemoDone, canMemoDel };
 })();

@@ -184,6 +184,12 @@
           mf.innerHTML = View.qwrapHtml(1);
           if (mf.dataset) mf.dataset.mode = 'list';
         }
+      } else if (M.tab === '今日') {
+        const button = View.tidyButton();
+        mf.hidden = !button;
+        mf.classList?.remove?.('selecting');
+        if (mf.innerHTML !== button) mf.innerHTML = button;
+        if (mf.dataset) mf.dataset.mode = 'tidy';
       } else { mf.hidden = true; mf.innerHTML = ''; mf.classList?.remove?.('selecting'); if (mf.dataset) mf.dataset.mode = ''; }
     }
     if (M.tab === 'リスト' && !M.list && (t || !tells().some((q) => q.n === M.ti) || tells().at(-1).n === M.ti)) pick(t);
@@ -295,7 +301,11 @@
     if (!dragToast) return;
     const dy = Math.max(0, e.touches[0].clientY - dragToast.y);
     if (dy > 5) dragToast.moved = true;
-    if (dragToast.moved) tray.style.translate = '0 ' + dy + 'px';
+    if (dragToast.moved) {
+      const tidy = $('#memo-find .leftover');
+      if (tidy) tray.getAnimations?.().forEach(a => a.finish());
+      tray.style.translate = '0 ' + (tidy ? Math.min(dy, 24) : dy) + 'px';
+    }
   });
   const releaseToast = e => {
     const drag = dragToast;
@@ -623,7 +633,7 @@
       return 'del';
     },
     onDone: (id) => A.swipeDone(id),
-    onArchive: (id) => A.archive(id),
+    onArchive: (id) => A.archive(id, 'swipe'),
     onDel: (id) => A.del('', { dataset: { i: id } })
   });
   $('#view').addEventListener('scroll', (e) => { if (e.target.className === 'reel') { clearTimeout(gliding); gliding = setTimeout(rested, 110); } }, true);

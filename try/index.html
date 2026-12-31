@@ -139,7 +139,7 @@ textarea{min-height:112px;resize:none}
 details summary{list-style:none;min-height:56px;display:flex;align-items:center;padding:0 16px;gap:10px;cursor:pointer}
 details summary::-webkit-details-marker{display:none}
 details summary span{flex:1}details summary svg{width:18px!important;height:18px!important;color:var(--sub)}
-details[open] summary svg{transform:rotate(90deg)}
+details[open] summary svg:last-child{transform:rotate(90deg)}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 /* 手ざわり：ボタンには厚みがあり、押すと沈んで、離すとはずんで戻る */
 .btn,.kind .btn{box-shadow:0 4px 0 var(--edge);transition:transform .28s cubic-bezier(.3,1.7,.5,1),box-shadow .2s ease-out;margin-bottom:4px}
@@ -397,11 +397,11 @@ h2 .who{font-size:20px;font-weight:700;color:var(--ink);overflow:hidden;text-ove
 /* 整理の入口と全画面シート */
 .row+.row.tidy-enter::before{inset-inline-start:16px}
 .tidy-enter-btn svg.i{color:var(--go)}
-.leftover{width:100%;margin-top:14px;min-height:50px;padding:12px 14px 12px 16px;border-radius:20px;background:var(--card);color:var(--ink);box-shadow:0 2px 10px light-dark(rgba(0,0,0,.07),rgba(0,0,0,.28)),0 0 0 .5px var(--line);display:flex;align-items:center;gap:8px;font-size:15px;font-weight:600;transition:transform .16s,background-color .16s}
-.leftover>span:first-child{flex:1}
-.leftover .n{font-variant-numeric:tabular-nums;font-weight:500;color:var(--sub)}
-.leftover svg.i{width:16px;height:16px;color:var(--sub);stroke-width:2.2}
-.leftover.dn{transform:scale(.98);background:var(--fill)}
+.leftover{width:100%;height:52px;padding:0 16px;border-radius:16px;background:var(--go);color:#fff;box-shadow:0 3px 0 var(--god);display:flex;align-items:center;gap:8px;font-size:17px;font-weight:700;transition:transform .12s,box-shadow .12s}
+.leftover .n{margin-left:auto;font:inherit;font-variant-numeric:tabular-nums;color:inherit}
+.leftover svg.i{width:18px;height:18px;color:inherit;stroke-width:2.4}
+.leftover.dn{transform:translateY(2px);box-shadow:0 1px 0 var(--god)}
+.done-list summary{height:44px;min-height:44px;color:var(--sub);font-size:15px;gap:8px}
 .newlist-btn{background:var(--card)!important;box-shadow:0 2px 10px light-dark(rgba(0,0,0,.07),rgba(0,0,0,.28)),0 4px 0 var(--edge)}
 .newlist-btn.dn{box-shadow:0 1px 4px light-dark(rgba(0,0,0,.06),rgba(0,0,0,.22)),0 0 0 var(--edge)}
 #tidy-sh{position:absolute;inset:0;z-index:6;background:var(--shade);opacity:0;visibility:hidden;pointer-events:none;transition:.25s}#tidy-sh.on{opacity:1;visibility:visible;pointer-events:auto}
@@ -465,8 +465,8 @@ h2 .who{font-size:20px;font-weight:700;color:var(--ink);overflow:hidden;text-ove
 @keyframes sw-pop{0%{transform:scale(.95)}55%{transform:scale(1.28)}100%{transform:scale(1.18)}}
 .sw-bg svg.i{width:22px;height:22px;stroke-width:2.6;color:inherit;transition:transform .18s cubic-bezier(.3,1.7,.5,1)}
 .sw-bg.hit svg.i{transform:scale(1.18);animation:sw-pop .22s cubic-bezier(.3,1.7,.5,1)}
-/* 完了した行だけを覆い、隣の行はそのまま押せる */
-.sw-bg.sw-ok.completed{justify-content:center;z-index:3;transition:none}
+/* 操作した行だけを覆い、隣の行はそのまま押せる */
+.sw-bg.completed{justify-content:center;z-index:3;transition:none}
 .sw-bg.completed svg.i{width:40px;height:40px;transform:none;animation:done-pop .25s ease-out}
 @keyframes done-pop{0%{transform:scale(.45)}58%{transform:scale(1.28)}100%{transform:scale(1)}}
 .row:has(>.completed){pointer-events:none}
@@ -517,11 +517,18 @@ h2 .who{font-size:20px;font-weight:700;color:var(--ink);overflow:hidden;text-ove
 #memo-find input[type=search]{margin:0;min-height:50px;height:50px;padding:12px 15px;border-radius:16px;background:var(--bar);-webkit-backdrop-filter:blur(18px) saturate(1.6);backdrop-filter:blur(18px) saturate(1.6);box-shadow:0 4px 18px rgba(0,0,0,.12),0 0 0 .5px var(--line)}
 #phone:has(#memo-find:not([hidden])) #view{padding-bottom:calc(150px + env(safe-area-inset-bottom,0px))}
 #phone:has(#memo-find:not([hidden])) #toast{bottom:calc(144px + env(safe-area-inset-bottom,0px))}
+/* 知らせが24px下から現れる途中も、整理ボタンの上に収める。 */
+#phone:has(#memo-find:not([hidden]) .leftover) #toast{bottom:calc(168px + env(safe-area-inset-bottom,0px))}
 #phone.kb #memo-find{bottom:8px}#phone.kb:has(#memo-find:not([hidden])) #view{padding-bottom:68px}#phone.kb:has(#memo-find:not([hidden])) #toast{bottom:66px}
 #phone:has(#memo-find:not([hidden]) .qflt:not([hidden])) #view{padding-bottom:calc(190px + env(safe-area-inset-bottom,0px))}
 #phone:has(#memo-find:not([hidden]) .qflt:not([hidden])) #toast{bottom:calc(184px + env(safe-area-inset-bottom,0px))}
 #phone.kb:has(#memo-find:not([hidden]) .qflt:not([hidden])) #view{padding-bottom:108px}
 #phone.kb:has(#memo-find:not([hidden]) .qflt:not([hidden])) #toast{bottom:106px}
+/* 整理ボタンの下位置86px＋高さ52px＋隙間8px。牛柄は画面全体に残す。 */
+#phone:has(#memo-find:not([hidden]) .leftover){background:var(--bg) var(--cow) center/cover no-repeat}
+#phone:has(#memo-find:not([hidden]) .leftover) #view{margin-bottom:calc(146px + env(safe-area-inset-bottom,0px));padding-bottom:8px;background:none}
+#phone.kb:has(#memo-find:not([hidden]) .leftover) #view{margin-bottom:68px}
+#phone.kb:has(#memo-find:not([hidden]) .leftover) #toast{bottom:90px}
 @media(display-mode:standalone){#view{padding-top:env(safe-area-inset-top,0px)}}
 /* 右上のベルと「…」だけ、ボタンの中心から開く */
 #shade.top-menu:not(.bye){background:rgba(0,0,0,.07)}
@@ -587,15 +594,15 @@ h2 .who{font-size:20px;font-weight:700;color:var(--ink);overflow:hidden;text-ove
 <symbol id="i-book" viewBox="0 0 24 24"><path d="M12 6c-2-1.5-5-2-8-1.5v13c3-.5 6 0 8 1.5m0-13c2-1.5 5-2 8-1.5v13c-3-.5-6 0-8 1.5M12 6v13"/></symbol>
 <symbol id="i-tabs" viewBox="0 0 24 24"><rect x="4" y="8" width="11" height="11" rx="2.5"/><path d="M9 8V6.5A2.5 2.5 0 0 1 11.5 4H17.5A2.5 2.5 0 0 1 20 6.5V12.5A2.5 2.5 0 0 1 17.5 15H15"/></symbol>
 </defs></svg>
-<script src="config.js?v=1f0d5798"></script>
-<script src="net.js?v=1f0d5798"></script>
-<script src="view.js?v=1f0d5798"></script>
-<script src="fx.js?v=1f0d5798"></script>
-<script src="guide.js?v=1f0d5798"></script>
-<script src="stats-view.js?v=1f0d5798"></script>
-<script src="stats.js?v=1f0d5798"></script>
-<script src="app-actions.js?v=1f0d5798"></script>
-<script src="app.js?v=1f0d5798"></script>
-<script src="trial.js?v=1f0d5798"></script>
+<script src="config.js?v=b469d13c"></script>
+<script src="net.js?v=b469d13c"></script>
+<script src="view.js?v=b469d13c"></script>
+<script src="fx.js?v=b469d13c"></script>
+<script src="guide.js?v=b469d13c"></script>
+<script src="stats-view.js?v=b469d13c"></script>
+<script src="stats.js?v=b469d13c"></script>
+<script src="app-actions.js?v=b469d13c"></script>
+<script src="app.js?v=b469d13c"></script>
+<script src="trial.js?v=b469d13c"></script>
 </body>
 </html>

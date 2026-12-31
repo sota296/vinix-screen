@@ -60,11 +60,11 @@ window.Fx = (() => {
       if (calm()) return;
       for (const mark of root.querySelectorAll('.completed')) {
         const row = mark.closest('.row'), box = row.closest('.memo-card,.task-card') || row;
-        const elapsed = performance.now() - pending.get(row.dataset.id).at;
+        const effect = pending.get(row.dataset.id), elapsed = performance.now() - effect.at;
         mark.querySelector('svg').style.animationDelay = -elapsed + 'ms';
         const h = box.offsetHeight + 'px';
         box.animate([{ height: h, minHeight: h, opacity: 1 }, { height: '0px', minHeight: '0px', opacity: 0 }],
-          { duration: 150, delay: 250 - elapsed, easing: OUT, fill: 'forwards' });
+          { duration: 150, delay: effect.wait - elapsed, easing: OUT, fill: 'forwards' });
       }
     },
     /** 片づけた回数を続きで数える */
@@ -263,10 +263,10 @@ window.Fx = (() => {
       const collapseAndRun = (s, dir, mode) => {
         // 完了は丸と同じく即座に反映し、描き直した行で印を見せる。
         if (dir > 0) { cleanup(s); opts.onDone(s.id); return; }
-        const act = () => {
-          if ((mode === 'archive' || mode === 'unarchive') && opts.onArchive) opts.onArchive(s.id);
-          else opts.onDel(s.id);
-        };
+        if ((mode === 'archive' || mode === 'unarchive') && opts.onArchive) {
+          cleanup(s); opts.onArchive(s.id); return;
+        }
+        const act = () => opts.onDel(s.id);
         s.row.classList?.remove?.('swiping'); s.row.classList?.add?.('sw-out');
         const box = s.row.closest?.('.memo-card,.task-card') || s.row;
         const h = box.offsetHeight || s.row.offsetHeight || 56, w = s.row.offsetWidth || 340;
