@@ -3,6 +3,7 @@
   const { note, M, V, S, G, E, ic, cnt, rest, dueBadge, TIDY, tidyParts, kindOf, chips, pickCal, gotRows, chain, hx, payText, kept, tells, sub, row, score, DIR, vx, streak, fin, live, late, find, name, day, dayOf, hm, md, dn, diff, yen } = View;
   const $ = (s) => document.querySelector(s), clone = (o) => JSON.parse(JSON.stringify(o));
   let told = Net.read('told', []), back, tidyBackEl, tId, loadedAt = 0, reading = 0, want = false;
+  M.readNotices = new Set(Net.read('readNotices', []));
   M.drafts = Net.read('draft', {}); M.inst = !!Net.read('inst', 0);
   M.flt ||= { open: '', on: false, span: '', from: '', to: '', list: '', st: '' };
   const keep = (k, v) => { v == null ? delete M.drafts[k] : M.drafts[k] = v; Net.write('draft', M.drafts); };
@@ -30,6 +31,8 @@
   const applyLoad = (r) => {
     const held = new Set(M.items.filter((x) => x.hold).map((x) => x.id));
     M.items = r.items.map((n) => { const x = fromServer(n, Net.localId(n)); if (x.done && held.has(x.id)) x.hold = true; return x; });
+    M.notices = Array.isArray(r.notices) ? r.notices.filter(x => x?.id != null && typeof x.title === 'string' &&
+      typeof x.url === 'string' && x.url.startsWith('https://claude.ai/')) : [];
     M.lists = r.lists; backs(r); if (M.list && !M.lists.some((l) => l.i === M.list)) M.list = null;
     if (M.flt.list && !M.lists.some((l) => l.i === M.flt.list)) M.flt.list = '';
     if (M.sel) { M.sel = new Set([...M.sel].filter(find)); }
@@ -292,6 +295,7 @@
     if (!M.sh) back = document.activeElement;
     const d = M.drafts.add, ok = (v) => v === 'inbox' || v === 'my' || M.lists.some((l) => l.i === v), openL = M.tab === 'リスト' && !M.list && M.openLists?.size === 1 ? [...M.openLists][0] : '', memoAdd = n === 'add' && !w && M.tab === 'メモ';
     M.sh = { n, i, k, text: d?.t || '', w: memoAdd ? 'inbox' : w || (M.tab === 'リスト' && (M.list || openL)) || (ok(d?.w) ? d.w : 'inbox'), plan: memoAdd ? '' : d?.plan >= M.T ? d.plan : '', dl: memoAdd ? '' : d?.dl >= M.T ? d.dl : '', got: [], fix: null, pick: '', open: -1, f: x ? { ...x } : { dir: '', who: '', what: '', put: '', ...M.drafts.pay } };
+    if (n === 'notices') M.sh.notices = M.notices; // 読み直しで行き先が入れ替わらないようにする
     if (n === 'task' && x) { M.sh.ed0 = View.taskInit(x); M.sh.ed = { ...M.sh.ed0 }; M.sh.cal = ''; }
     if (n === 'date' || n === 'ddate') { const o = i.includes(',') ? {} : x, dd = M.drafts['task' + i]?.due ?? o.due; M.sh.side = n === 'date' ? 'plan' : 'due'; M.sh.v0 = { plan: o.where === 'my' && o.plan >= M.T ? o.plan : '', due: dd >= M.T ? dd : '' }; M.sh.v = { ...M.sh.v0 }; }
     clearTimeout(bye); resetKb(); $('#shade').classList.remove('bye'); $('#shade').hidden = false; syncInert();

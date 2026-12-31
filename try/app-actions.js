@@ -417,6 +417,17 @@ window.AppActions = (() => {
       place(v, e) { const x = find(e.dataset.i); if (!x) return hide(); if (v) return place(x, { k: v }, (n) => PLACE[v] || n || '前と同じ場所'); const t = $('#pl').value.trim(); t ? place(x, { text: t }, (n) => n || t) : bad('場所の名前を書いてモ〜〜', '#pl'); },
       trip(v, e) { const x = find(e.dataset.i), f = M.sh.k, said = () => `${f === 'from' ? '行き' : '帰り'}を変えた`; if (!x) return hide(); if (v) return place(x, { f, k: v }, said); const t = $('#pl').value.trim(); t ? place(x, { f, text: t }, said) : bad('場所の名前を書いてモ〜〜', '#pl'); },
       opt(v, e) { const s = M.sh, x = find(e.dataset.i); if (x && s.body) place(x, { ...s.body, i: v }, s.said); },
+      notices() {
+        M.notices.forEach(x => M.readNotices.add(x.id));
+        Net.write('readNotices', [...M.readNotices]);
+        draw();
+        open('notices');
+      },
+      notice(v) {
+        const url = M.sh?.notices?.[v]?.url;
+        if (typeof url !== 'string' || !url.startsWith('https://claude.ai/')) return;
+        window.liff?.isInClient?.() ? window.liff.openWindow({ url, external: true }) : window.open(url, '_blank', 'noopener');
+      },
       gt() { const url = 'https://tasks.google.com/'; window.liff?.isInClient?.() ? window.liff.openWindow({ url, external: true }) : window.open(url, '_blank', 'noopener'); },
       installUrl() {
         const url = Net.installUrl?.(); if (!url) return bad('開けませんでした');

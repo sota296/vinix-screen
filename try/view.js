@@ -6,7 +6,7 @@ window.View = (() => {
   const jst = (ms) => new Date(ms + 324e5), iso = (d) => d.toISOString().slice(0, 10);
   const dayOf = (ms) => iso(jst(ms)), hm = (ms) => { const d = jst(ms); return d.getUTCHours() + ':' + pad(d.getUTCMinutes()); };
   const atOf = (ms) => { const d = jst(ms); return `${iso(d)}T${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`; };
-  const M = { span: '今日', T: dayOf(Date.now()), items: [], evs: [], lists: [], ask: false, hist: [], tab: '今日', memoView: 'メモ', memoSel: null, memoQ: '', tidy: '遅延', tidyOpen: false, list: null, skip: [], sel: null, mode: 'one', all: false, sh: null, drafts: {}, offline: false, loading: true, at: 0, days: [], streak: null, peak: 0, open: new Set(), openLists: new Set(), pinOpen: false, tidySeen: [], peek: null, tells: [], ti: 0, back: [], front: null, waiting: 0, stop: '', app: false, pair: false, install: false, inst: false, flt: { open: '', on: false, span: '', from: '', to: '', list: '', st: '' } };
+  const M = { notices: [], readNotices: new Set(), span: '今日', T: dayOf(Date.now()), items: [], evs: [], lists: [], ask: false, hist: [], tab: '今日', memoView: 'メモ', memoSel: null, memoQ: '', tidy: '遅延', tidyOpen: false, list: null, skip: [], sel: null, mode: 'one', all: false, sh: null, drafts: {}, offline: false, loading: true, at: 0, days: [], streak: null, peak: 0, open: new Set(), openLists: new Set(), pinOpen: false, tidySeen: [], peek: null, tells: [], ti: 0, back: [], front: null, waiting: 0, stop: '', app: false, pair: false, install: false, inst: false, flt: { open: '', on: false, span: '', from: '', to: '', list: '', st: '' } };
   const num = (s) => Date.parse(s + 'T00:00:00Z'), diff = (s) => Math.round((num(s) - num(M.T)) / 864e5), day = (n) => iso(new Date(num(M.T) + n * 864e5));
   const md = (s) => { const d = new Date(num(s)); return `${d.getUTCMonth() + 1}/${d.getUTCDate()}(${'日月火水木金土'[d.getUTCDay()]})`; };
   const wcls = (w) => (w === 0 ? 'sun' : w === 6 ? 'sat' : '');
@@ -111,12 +111,16 @@ window.View = (() => {
     const on = M.days.includes(M.T); let n = 0, k = on ? 0 : -1; while (M.days.includes(day(k))) { n++; k--; } return { on, n };
   };
   /* 右上：戻す・炎と連続日数・今日の進みの輪・そのほか */
+  const bell = () => {
+    const n = M.notices.filter(x => !M.readNotices.has(x.id)).length;
+    return `<button class="x bell" data-a="notices" aria-label="お知らせ${n ? ' 未読' + n + '件' : ''}">${ic('bell')}${n ? `<span class="cnt" aria-hidden="true">${n}</span>` : ''}</button>`;
+  };
   const tools = (more, end = '') => {
     const isToday = more && M.tab === '今日';
     const st = isToday ? streak() : null;
     const sc = isToday ? score() : null;
     const dash = sc && sc.all ? 100 - sc.done / sc.all * 100 : 100;
-    return `<div class="tools">${M.hist.length || M.redo ? `<button class="x" data-a="sheet" data-v="hist" aria-label="さっきの操作を戻す">${ic('undo')}</button>` : ''}${isToday ? `<button class="fi${st.on ? ' on' : ''}" id="r" data-a="stats" aria-label="${st.n}日連続。記録を開く"><svg class="f" aria-hidden="true"><use href="#i-fire2"/></svg>${st.n}</button><button class="ring" id="r2" data-a="stats" aria-label="今日の進み。記録を開く"><svg viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="14"/><circle id="arc" cx="18" cy="18" r="14" pathLength="100" stroke-dasharray="100" stroke-dashoffset="${dash}" style="opacity:${sc.done ? 1 : 0}"/></svg></button>` : ''}${more ? `<button class="x" data-a="sheet" data-v="more" aria-label="そのほか">${ic('dots')}</button>` : ''}${end}</div>`;
+    return `<div class="tools">${M.hist.length || M.redo ? `<button class="x" data-a="sheet" data-v="hist" aria-label="さっきの操作を戻す">${ic('undo')}</button>` : ''}${isToday ? `<button class="fi${st.on ? ' on' : ''}" id="r" data-a="stats" aria-label="${st.n}日連続。記録を開く"><svg class="f" aria-hidden="true"><use href="#i-fire2"/></svg>${st.n}</button><button class="ring" id="r2" data-a="stats" aria-label="今日の進み。記録を開く"><svg viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="14"/><circle id="arc" cx="18" cy="18" r="14" pathLength="100" stroke-dasharray="100" stroke-dashoffset="${dash}" style="opacity:${sc.done ? 1 : 0}"/></svg></button>` : ''}${more ? `${bell()}<button class="x" data-a="sheet" data-v="more" aria-label="そのほか">${ic('dots')}</button>` : ''}${end}</div>`;
   };
   const top = (t, p, say, more, end) => `${banner()}<div class="top"><div>${p ? `<p>${p}</p>` : ''}<h1>${t}</h1>${say ? `<p class="say">${say}</p>` : ''}</div>${tools(more, end)}</div>`;
   const past = (x) => x.z <= Date.now();
@@ -464,6 +468,8 @@ ${trip ? `<ul class="card" style="margin-top:20px">${[['行き', 'from'], ['帰�
       const c = chain(k), n = c.length - 1, o = M.sh.open === k && n;
       return `<li class="row p"><div class="b">${note(h.n || { i: 'undo', a: h.t }, [h.ms && hm(h.ms), n && `あとの${n}つも一緒に戻る`].filter(Boolean).join('・'))}${n ? `<button class="mini" data-a="undo" data-v="${k}" aria-expanded="${!!o}">${o ? '閉じる' : '戻す'}</button>` : hx(`<button class="mini" data-a="undo" data-v="${k}">戻す</button>`)}</div>${o ? `<div class="with"><p>同じものを、あとでも変えています。一緒に戻るのは：</p><ul>${c.slice(1).map((j) => `<li>${E(M.hist[j].t)}</li>`).join('')}</ul>${hx(`<button class="btn go" data-a="undo" data-v="${k}" data-f="all">${n + 1}つまとめて戻す</button>`)}</div>` : ''}</li>`;
     }).join('')}</ul>` : M.redo ? '' : '<p>戻すものはないモ〜〜</p>')],
+    notices: () => ['お知らせ', `<div class="task-cards">${M.sh.notices.map((x, i) =>
+      `<ul class="card">${link(E(x.title), '', 'notice', i)}</ul>`).join('')}</div>`],
     more: () => ['そのほか', `<ul class="card">${link('Google タスクを開く', '', 'gt', '')}${M.app ? '' : link('ホーム画面に置く', '', 'sheet', 'home')}${link('使い方', '', 'sheet', 'help')}${M.app ? link('このアプリの接続を切る', '', 'sheet', 'unpair', 'red') : ''}</ul>`],
     home() {
       const s = M.sh, c = s.code, left = c ? Math.max(0, Math.ceil((c.exp - Date.now()) / 1000)) : 0;
