@@ -299,7 +299,7 @@ window.View = (() => {
     if (!rows.length) return '';
     return `<div class="countdowns" role="group" aria-label="残り日数">${rows.map(x => {
       const n = diff(x.date);
-      const tone = n <= 2 ? 'red' : n <= 7 ? 'orange' : n <= 14 ? 'yellow' : 'green';
+      const tone = n <= 2 ? 'red' : n <= 7 ? 'orange' : 'green';
       return `<button data-a="countdown" data-tone="${tone}" data-v="${E(x.id)}" aria-label="${E(x.name)}、${n ? 'あと' + n + '日' : '今日'}" class="${!n ? 'now' : n >= 10000 ? 'far' : n >= 1000 ? 'long' : ''}"><span>${E(x.name)}</span><strong>${n ? n + '<small>日</small>' : '今日'}</strong></button>`;
     }).join('')}</div>`;
   };
