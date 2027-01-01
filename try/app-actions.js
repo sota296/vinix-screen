@@ -560,7 +560,7 @@ window.AppActions = (() => {
       },
       mklist(v, e) {
         const w = $('#nl').value.normalize('NFKC').trim().replace(/\s+/g, ' '); if (!w) return bad('名前を書いてモ〜〜', '#nl');
-        if (M.lists.some((l) => l.n === w) || ['inbox', '精算', 'タスク', 'マイタスク'].includes(w.toLowerCase())) return bad('その名前はもうあるモ〜〜', '#nl');
+        if (M.lists.some((l) => l.n === w) || ['inbox', '精算', 'タスク', 'マイタスク', 'メール'].includes(w.toLowerCase())) return bad('その名前はもうあるモ〜〜', '#nl');
         const a = e.dataset.i ? e.dataset.i.split(',').filter(find) : [], temp = uid();
         op({ i: 'list', a: w, x: 'リストを作った', t: a.length ? nm(a) : '' }, a, () => { M.lists = [...M.lists, { i: temp, n: w }]; a.map(find).forEach((x) => { if (a.length === 1) take(x); toList(x, temp); }); }, { k: 'mklist', name: w, temp });
       },
@@ -579,9 +579,12 @@ window.AppActions = (() => {
         if (v === 'retry' && j.body.text && $('#pl').value.trim() !== j.body.text) return A.place('', e);
         return place(x, v === 'retry' ? j.body : { ...j.body, i: v });
       },
+      mailbox() { open('mailbox'); },
+      mailDone(v) {
+        const x = find(v);
+        if (x?.where === 'mail' && !x.done) op({ i: 'ok', a: '完了', t: x.t }, [v], () => { x.done = hm(Date.now()); });
+      },
       notices() {
-        M.notices.forEach(x => M.readNotices.add(x.id));
-        Net.write('readNotices', [...M.readNotices]);
         draw();
         if (M.sh?.n === 'notices') {
           M.sh.notices = M.notices;

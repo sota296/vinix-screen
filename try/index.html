@@ -118,11 +118,9 @@ nav em{position:absolute;top:3px;left:calc(50% + 7px);background:var(--red);colo
 #sheet h2{flex:1;margin:0;font-size:21px;overflow-wrap:anywhere;outline:0}
 .x{width:44px;height:44px;border-radius:50%;background:var(--fill);display:grid;place-items:center;flex:none}
 .x svg{width:20px;height:20px}
-.tools:has(.bell){flex-shrink:1;min-width:0}
-.tools:has(.bell)>:not(.bell){flex-shrink:0}
-.tools .bell{position:relative;flex-shrink:1;min-width:30px}
-@media(max-width:390px){.top .tools:has(.bell):has(>:nth-child(5)){gap:2px}}
-.bell .cnt{position:absolute;top:-3px;right:-3px;font-size:12px;line-height:18px;min-width:18px;padding:0 4px}
+.tools :is(.bell,.envelope){position:relative}
+.envelope svg.i{width:22px;height:22px}
+:is(.bell,.envelope) .cnt{position:absolute;top:-3px;right:-3px;font-size:12px;line-height:18px;min-width:18px;padding:0 4px}
 input,textarea{width:100%;border:0;background:var(--card);border-radius:14px;padding:13px 15px;min-height:50px;display:block;font-size:17px;-webkit-appearance:none;appearance:none}
 textarea{min-height:112px;resize:none}
 ::placeholder{color:light-dark(#77777f,#8e8e96)}
@@ -562,7 +560,7 @@ h2 .who{font-size:20px;font-weight:700;color:var(--ink);overflow:hidden;text-ove
 #phone.kb:has(#memo-find:not([hidden]) .leftover) #view{margin-bottom:68px}
 #phone.kb:has(#memo-find:not([hidden]) .leftover) #toast{bottom:90px}
 @media(display-mode:standalone){#view{padding-top:env(safe-area-inset-top,0px)}}
-/* 右上のベルと「…」だけ、ボタンの中心から開く */
+/* 右上の封筒・ベルと「…」だけ、ボタンの中心から開く */
 #shade.top-menu:not(.bye){background:rgba(0,0,0,.07)}
 #shade.top-menu #sheet{position:absolute;top:var(--menu-top);right:var(--menu-right);width:min(280px,100% - var(--menu-right) - 16px);max-height:calc(100% - var(--menu-top) - 16px);padding:0;border-radius:18px;background:var(--scard);box-shadow:0 6px 28px #0002,0 1px 4px #0001;transform-origin:calc(100% - var(--menu-center)) calc(-6px - var(--menu-center));animation:menuOpen .2s cubic-bezier(.2,.8,.25,1)}
 @keyframes menuOpen{from{transform:scale(.15);opacity:0}}
@@ -574,8 +572,9 @@ h2 .who{font-size:20px;font-weight:700;color:var(--ink);overflow:hidden;text-ove
 #shade.top-menu span>svg.i{color:var(--go);stroke-width:1.8}
 #shade.top-menu h2:not(.sr){padding:14px 16px;font-size:16px}
 
-/* お知らせだけ、ベルを残してその下の一覧をぼかす */
-#phone:has(#shade.notice-menu:not([hidden],.bye)) .tools .bell{background:var(--go);color:var(--ongo);box-shadow:0 3px 10px #0002}
+/* メールとお知らせは、ボタンを残してその下の一覧をぼかす */
+#phone:has(#shade.notice-menu:not(.mail-menu,[hidden],.bye)) .tools .bell,
+#phone:has(#shade.mail-menu:not([hidden],.bye)) .tools .envelope{background:var(--go);color:var(--ongo);box-shadow:0 3px 10px #0002}
 #shade.notice-menu{--bell-x:calc(var(--menu-right) + var(--menu-center))}
 #shade.notice-menu:not(.bye){background:light-dark(#101b291f,#0005)}
 #shade.notice-menu::before{content:"";position:absolute;inset:calc(var(--menu-top) - 6px) 0 0;pointer-events:none;-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px);transition:opacity .16s}
@@ -603,6 +602,28 @@ h2 .who{font-size:20px;font-weight:700;color:var(--ink);overflow:hidden;text-ove
 #ak .sw button{font-size:clamp(12px,3.55vw,15px);white-space:nowrap}
 #cdName{margin-bottom:16px}
 #cdDate{display:block;width:100%;min-height:44px;margin-bottom:14px}
+/* 今日の見出しは操作幅を確保し、日付を残り幅に合わせる */
+.top:has(.envelope){align-items:center;gap:0;padding:8px 0 10px;margin-right:-8px}
+.top:has(.envelope)>div:first-child{container-type:inline-size;padding:0}
+.top:has(.envelope) h1{font-size:min(24cqi,7.2vw,32px)}
+.top .tools:has(.envelope){align-self:center;gap:0;padding:0}
+.tools:has(.envelope) .x+.x{margin-left:4px}
+.tools:has(.envelope) :is(.fi,.ring){min-width:44px;justify-content:center;padding:0}
+.tools:has(.envelope) .fi{gap:1px;font-size:18px}
+.top:has(.envelope):has([data-v=hist]){margin-inline:-10px}
+.tools:has(.envelope):has([data-v=hist]) .fi{font-size:16px}
+.tools:has(.envelope):has([data-v=hist]) .f{width:20px;height:20px}
+#shade.notice-menu .subject{display:block;min-width:0;overflow-wrap:anywhere;font-weight:400}
+#shade.notice-menu .subject.unread{font-weight:600}
+.subject.unread::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:7px;vertical-align:2px;background:light-dark(#087bee,#55aaff)}
+#shade.mail-menu #sheet,#shade.mail-menu::after{background:var(--bg)}
+#shade.mail-menu #sheet{padding:8px}
+#shade.mail-menu .letters{display:grid;gap:8px;margin:0;padding:0}
+#shade.mail-menu .row{background:var(--card);border-radius:15px}
+#shade.mail-menu .row::before{display:none}
+#shade.mail-menu .b{display:block;min-width:0;overflow-wrap:anywhere;padding:12px 14px 12px 2px}
+#shade.mail-menu small{font-weight:400;margin-top:3px}
+.mail-empty{padding:16px;text-align:center;color:var(--sub)}
 </style>
 </head>
 <body>
@@ -656,15 +677,15 @@ h2 .who{font-size:20px;font-weight:700;color:var(--ink);overflow:hidden;text-ove
 <symbol id="i-book" viewBox="0 0 24 24"><path d="M12 6c-2-1.5-5-2-8-1.5v13c3-.5 6 0 8 1.5m0-13c2-1.5 5-2 8-1.5v13c-3-.5-6 0-8 1.5M12 6v13"/></symbol>
 <symbol id="i-tabs" viewBox="0 0 24 24"><rect x="4" y="8" width="11" height="11" rx="2.5"/><path d="M9 8V6.5A2.5 2.5 0 0 1 11.5 4H17.5A2.5 2.5 0 0 1 20 6.5V12.5A2.5 2.5 0 0 1 17.5 15H15"/></symbol>
 </defs></svg>
-<script src="config.js?v=3240a042"></script>
-<script src="net.js?v=3240a042"></script>
-<script src="view.js?v=3240a042"></script>
-<script src="fx.js?v=3240a042"></script>
-<script src="guide.js?v=3240a042"></script>
-<script src="stats-view.js?v=3240a042"></script>
-<script src="stats.js?v=3240a042"></script>
-<script src="app-actions.js?v=3240a042"></script>
-<script src="app.js?v=3240a042"></script>
-<script src="trial.js?v=3240a042"></script>
+<script src="config.js?v=0798805a"></script>
+<script src="net.js?v=0798805a"></script>
+<script src="view.js?v=0798805a"></script>
+<script src="fx.js?v=0798805a"></script>
+<script src="guide.js?v=0798805a"></script>
+<script src="stats-view.js?v=0798805a"></script>
+<script src="stats.js?v=0798805a"></script>
+<script src="app-actions.js?v=0798805a"></script>
+<script src="app.js?v=0798805a"></script>
+<script src="trial.js?v=0798805a"></script>
 </body>
 </html>

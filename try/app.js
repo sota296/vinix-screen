@@ -3,6 +3,7 @@
   const { note, M, V, S, G, E, ic, cnt, rest, dueBadge, TIDY, tidyParts, kindOf, chips, pickCal, gotRows, chain, hx, payText, kept, tells, sub, row, score, DIR, vx, streak, fin, live, late, find, name, day, dayOf, hm, md, dn, diff, yen } = View;
   const $ = (s) => document.querySelector(s), clone = (o) => JSON.parse(JSON.stringify(o));
   let told = Net.read('told', []), back, tidyBackEl, tId, loadedAt = 0, reading = 0, want = false;
+  M.readMail = new Set(Net.read('readMail', []));
   M.readNotices = new Set(Net.read('readNotices', []));
   M.drafts = Net.read('draft', {}); M.inst = !!Net.read('inst', 0);
   M.flt ||= { open: '', on: false, span: '', from: '', to: '', list: '', st: '' };
@@ -15,6 +16,7 @@
     if (n.p) x.plan = n.p; if (n.d) x.due = n.d; if (n.h) x.time = n.h; if (n.s) x.late = n.s; if (n.g) x.hint = n.g;
     if (n.c) x.done = n.c; if (n.k) x.kl = 1; if (n.r) x.rep = 1; if (n.x) x.bad = 1;
     if (n.m) x.at = n.m; if (n.f) x.pin = 1; if (n.z === 1 || n.z === true) x.arch = 1;
+    if (n.w === 'mail') Object.assign(x, { sender: n.sender, url: n.url, read: n.read });
     if (n.w === 'pay') { x.what = n.n || ''; if (n.a) x.reg = n.a; if (n.y) Object.assign(x, n.y); }
     return x;
   };
@@ -41,6 +43,7 @@
     Net.keepRefs(new Set(M.items.map((x) => x.id).concat(M.hist.flatMap((h) => h.b.map((q) => q[0])))));
     M.T = r.today; M.at = r.now; M.streak = r.streak || null; M.offline = false; M.stop = ''; loadedAt = Date.now(); mark(); Stats.dirty(); Stats.refreshGreet();
     if (M.sh?.n === 'notices') A.notices();
+    if (M.sh?.n === 'mailbox') { draw(); drawSheet(1); }
     if (r.noInbox || r.noPay) toast(`Google タスクに「${r.noInbox ? 'Inbox' : '精算'}」のリストが見つからないモ〜〜`, '', 12000);
   };
   let eventRead = 0;
@@ -390,7 +393,7 @@
     if (r.top < q.top + 74) s.scrollTop += r.top - q.top - 74; else if (r.bottom > qb - foot - 12) s.scrollTop += r.bottom - qb + foot + 12;
   };
 
-  const popAnchor = (n) => n === 'notices' ? '.tools .bell' : n === 'more' ? '.tools [data-v="more"]' : '';
+  const popAnchor = (n) => n === 'mailbox' ? '.tools .envelope' : n === 'notices' ? '.tools .bell' : n === 'more' ? '.tools [data-v="more"]' : '';
   const placeMenu = () => {
     const selector = popAnchor(M.sh?.n);
     if (!selector) return;
@@ -409,7 +412,8 @@
     const hd = t && typeof t === 'object' && t.input ? `<h2 id="sht" class="sr" tabindex="-1">編集</h2>${t.input}` : `<h2 id="sht" tabindex="-1">${E(t)}</h2>`;
     const menu = !!popAnchor(M.sh.n);
     $('#shade').classList.toggle('top-menu', menu);
-    $('#shade').classList.toggle('notice-menu', M.sh.n === 'notices');
+    $('#shade').classList.toggle('notice-menu', M.sh.n === 'notices' || M.sh.n === 'mailbox');
+    $('#shade').classList.toggle('mail-menu', M.sh.n === 'mailbox');
     if (menu) {
       placeMenu();
       s.innerHTML = `<h2 id="sht" tabindex="-1"${M.sh.notices?.length === 0 ? '' : ' class="sr"'}>${E(t)}</h2>${b}`;
@@ -734,8 +738,19 @@ const writing = () => /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName) 
   let tp = null, pt = null;
   // HTTPS は指で押したリンクの標準動作に任せる。
   $('#sheet').addEventListener('click', e => {
-    if (M.sh?.n !== 'notices') return;
-    const href = e.target.closest('a.b')?.getAttribute('href');
+    const mail = M.sh?.n === 'mailbox';
+    if (!mail && M.sh?.n !== 'notices') return;
+    const link = e.target.closest('a.b'), href = link?.getAttribute('href');
+    if (!href) return;
+    const key = mail ? 'readMail' : 'readNotices';
+    const id = mail ? link.dataset.read : M.sh.notices[link.dataset.read]?.id;
+    if (id != null && !M[key].has(id)) {
+      M[key].add(id);
+      Net.write(key, [...M[key]]);
+      link.querySelector('.unread .sr')?.remove();
+      link.querySelector('.unread')?.classList.remove('unread');
+      if (!mail) draw();
+    }
     if (!href?.startsWith('claude://')) return;
     e.preventDefault();
     window.location.href = href;
