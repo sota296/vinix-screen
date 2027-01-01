@@ -15,6 +15,24 @@ window.Fx = (() => {
     } catch { /* ふるえなくても動く */ }
   };
 
+  // メールは完了時に一覧ごと閉じるので、押した行だけを元の位置に残す。
+  document.addEventListener('click', (e) => {
+    const button = e.target.closest?.('[data-a="mailDone"]');
+    if (!button) return;
+    const row = button.closest('.row'), shade = button.closest('#shade');
+    const { left, top, width, height } = row.getBoundingClientRect();
+    setTimeout(() => {
+      if (!shade?.classList.contains('bye') || !window.View.find(button.dataset.v)?.done) return;
+      const copy = row.cloneNode(true);
+      copy.inert = true;
+      copy.classList.add('mail-mark');
+      copy.style.cssText = `left:${left}px;top:${top}px;width:${width}px;height:${height}px`;
+      copy.querySelector('.chk').classList.add('completed');
+      layer().append(copy);
+      setTimeout(() => copy.remove(), 600);
+    }, 0);
+  }, true);
+
   /* 押しているあいだ沈む。すばやく離しても、少しだけ沈んで見えるようにする。 */
   let held = null, at = 0;
   const up = () => { const b = held; held = null; if (b) setTimeout(() => b.classList.remove('dn'), Math.max(0, 110 - (performance.now() - at))); };
@@ -61,7 +79,7 @@ window.Fx = (() => {
       for (const mark of root.querySelectorAll('.completed')) {
         const row = mark.closest('.row'), box = row.closest('.memo-card,.task-card') || row;
         const effect = pending.get(row.dataset.id), elapsed = performance.now() - effect.at;
-        mark.style.animationDelay = mark.querySelector('svg').style.animationDelay = -elapsed + 'ms';
+        mark.style.animationDelay = -elapsed + 'ms';
         const h = box.offsetHeight + 'px';
         box.animate([{ height: h, minHeight: h, opacity: 1 }, { height: '0px', minHeight: '0px', opacity: 0 }],
           { duration: 150, delay: effect.wait - elapsed, easing: OUT, fill: 'forwards' });
@@ -78,7 +96,6 @@ window.Fx = (() => {
       const c = row?.querySelector('.chk i'); if (!c) return;
       buzz(12);
       go(c, [{ transform: 'scale(.6)' }, { transform: 'scale(1.28)', offset: .45 }, { transform: 'scale(1)' }], { duration: 420, easing: 'ease-out' });
-      go(c.querySelector('svg'), [{ strokeDasharray: 24, strokeDashoffset: 24 }, { strokeDasharray: 24, strokeDashoffset: 0 }], { duration: 260, delay: 60, fill: 'backwards', easing: 'ease-out' });
       spray(...spot(c), Math.min(6 + n * 2, 18), Math.min(26 + n * 6, 64), n > 2 ? ['#c04bff', '#ff5fa8', '#ffc83d', '#58b7ff'] : ['var(--go)', '#ffc83d'], 520);
     },
     /** 今日の分が全部終わった */

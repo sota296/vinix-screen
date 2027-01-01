@@ -2,7 +2,7 @@
 window.AppActions = (() => {
   const create = (ctx) => {
     const { M, G, E, ic, cnt, TIDY, kindOf, gotRows, chain, payText, score, DIR, streak, find, name, late, hm, atOf, md, dn, diff, yen } = View;
-    const { $, clone, keep, uid, PLACE, snap, load, applyLoad, loadEvents, enterPair, draw, hush, toast, UN, ALL, drawSheet, reguide, open, hide, openTidySheet, closeTidySheet, field, lot, many, addKeep, line, words, bad, form, fill, keepUi, resetFlt, syncFlt, runSearch, clearSearch } = ctx;
+    const { $, clone, keep, uid, PLACE, snap, load, applyLoad, loadEvents, enterPair, draw, hush, toast, dropToast, UN, ALL, drawSheet, reguide, open, hide, openTidySheet, closeTidySheet, field, lot, many, addKeep, line, words, bad, form, fill, keepUi, resetFlt, syncFlt, runSearch, clearSearch } = ctx;
     let again = null, lock = 0, pos = {}, redo = null, codeTimer = 0, pairing = false, addSeq = 0;
     const SERVER_ERR = new Set(['auth', 'busy', 'stopped', 'bad', 'error']);
     const stopCode = () => { clearTimeout(codeTimer); codeTimer = 0; };
@@ -167,6 +167,8 @@ window.AppActions = (() => {
     const checkingAgain = new WeakSet();
     const jobs = () => M.drafts.places || [];
     const persistPlaces = () => keep('places', jobs().filter(j => j.end > Date.now()));
+    const placeKey = (id) => 'place:' + id;
+    const placeLabel = (j) => j.name || PLACE[j.kind] || (j.kind === 'undecided' ? '場所は未定' : '');
     const matches = (x, j) => {
       if (!x || x.a !== j.start) return false;
       if (j.body.f) return (x[j.body.f] || '') === j.name;
@@ -174,15 +176,21 @@ window.AppActions = (() => {
     };
     function announce(j, x) {
       const ok = ['saved', 'later'].includes(j.state);
+      const away = x.d !== M.T;
       const a = ok ? (j.body.f ? (j.body.f === 'from' ? '行き' : '帰り') + 'を変えた' :
         PLACE[j.kind] || (j.kind === 'undecided' ? '場所は未定' : j.name)) :
         j.state === 'choose' ? 'どれモ〜〜？' : j.state === 'notfound' ? 'その場所は見つからなかったモ〜〜' : '場所を保存できなかったモ〜〜';
-      toast({ i: ok ? (j.state === 'later' ? 'clock' : 'ok') : 'bad', a, t: x.t, event: j.id,
-        w: j.state === 'later' ? '移動は、1時間以内にカレンダーに入ります' : '' });
+      const m = { i: ok ? (j.state === 'later' ? 'clock' : 'ok') : 'bad', a, t: x.t, event: j.id,
+        w: j.state === 'later' ? '移動は、1時間以内にカレンダーに入ります' : '' };
+      if (away) {
+        m.key = placeKey(j.id);
+        toast(m, '', ok ? 6000 : 0);
+      } else toast(m);
     }
     function checkPlaces(fresh, ids) {
       for (const j of jobs()) {
-        if (activePlaces.has(j) || j.end <= Date.now()) continue;
+        if (activePlaces.has(j)) continue;
+        if (j.end <= Date.now()) { dropToast?.(placeKey(j.id)); continue; }
         const x = M.evs.find(e => e.id === j.id);
         const confirmed = fresh && (!ids || ids.has(j.id)) && matches(x, j);
         if (j.state === 'busy' || j.uncertain) {
@@ -204,7 +212,10 @@ window.AppActions = (() => {
             j.state = 'failed';
             j.uncertain = true;
           }
-          if (first && x) announce(j, x);
+          if (first) {
+            if (x) announce(j, x);
+            else dropToast?.(placeKey(j.id));
+          }
         } else if (fresh && ['saved', 'later'].includes(j.state)) {
           if (!confirmed) j.state = 'failed';
           else if (x.go) j.state = 'saved';
@@ -218,6 +229,7 @@ window.AppActions = (() => {
       if (M.sh?.i !== x.id || prev?.state === 'busy' || !body) return;
       const choice = prev?.options?.[body.i];
       const retry = body === prev?.body;
+      const away = x.d !== M.T;
       const j = { id: x.id, start: x.a, end: x.z, body, sent: Date.now(), state: 'busy',
         kind: body.k && body.k !== 'same' ? body.k : 'place',
         name: (retry && prev.name) || choice?.name || body.text || (body.k === 'same' ? x.same : PLACE[body.k]) || '',
@@ -229,11 +241,20 @@ window.AppActions = (() => {
       snap();
       hide();
       draw();
+      if (away) toast({ i: 'spin', a: placeLabel(j), t: x.t, key: placeKey(j.id), end: j.end }, '', 0);
       let r;
       try { r = await Net.ask({ op: 'place', e: x.id, ...body }); }
-      catch (e) { if (e?.message === 'stale') return; r = {}; }
+      catch (e) { if (e?.message === 'stale') { if (away) dropToast?.(placeKey(j.id)); return; } r = {}; }
       finally { activePlaces.delete(j); }
-      if (!jobs().includes(j)) return;
+      if (!jobs().includes(j)) {
+        if (away && !jobs().some(p => p.id === j.id)) dropToast?.(placeKey(j.id));
+        return;
+      }
+      if (j.end <= Date.now()) {
+        if (away) dropToast?.(placeKey(j.id));
+        persistPlaces();
+        return;
+      }
       const current = M.evs.find(e => e.id === j.id) || x;
       if (!r?.status || r.status === 'failed') {
         // 応答だけが失われた場合も、保存は繰り返さず予定を照合する。

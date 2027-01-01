@@ -18,7 +18,7 @@ window.View = (() => {
   const dn = (s) => ({ 0: '今日', 1: '明日' }[diff(s)] ?? md(s));
   const ic = (n) => `<svg class="i" aria-hidden="true"><use href="#i-${n}"/></svg>`, yen = (n) => (n == null ? '金額は未定' : n.toLocaleString('ja-JP') + '円');
   /* 知らせ {i 絵, a 結果, t どれのことか, x 添えること, w どこから→どこへ}。絵が日付なら、カレンダーの形にする。文だけなら、うまくいかなかった知らせ。 */
-  const pic2 = (i) => (i?.d ? `<i class="ni n-day" aria-hidden="true"><u>${+i.d.slice(5, 7)}月</u>${+i.d.slice(8, 10)}</i>` : `<i class="ni n-${i}" aria-hidden="true">${i === 'bad' ? '!' : ic(i)}</i>`);
+  const pic2 = (i) => (i?.d ? `<i class="ni n-day" aria-hidden="true"><u>${+i.d.slice(5, 7)}月</u>${+i.d.slice(8, 10)}</i>` : `<i class="ni n-${i}" aria-hidden="true">${i === 'spin' ? '<i class="spin-place"></i>' : i === 'bad' ? '!' : ic(i)}</i>`);
   const note = (m, more) => {
     if (typeof m === 'string') { const k = m.indexOf('。'); m = { i: 'bad', a: k < 0 ? m : m.slice(0, k), t: k < 0 ? '' : m.slice(k + 1) }; }
     const s = [m.x && `<em>${E(m.x)}</em>`, m.t && E(m.t)].filter(Boolean).join('');
@@ -77,11 +77,12 @@ window.View = (() => {
     return a.filter(Boolean).join('、');
   };
   /* 丸は本物のスイッチ（見えない）。iPhone では、指で押すと本体がふるえる。 */
+  const checkMark = '<i><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12l5 5 11-11"/></svg></i>';
   const chk = (x, say) => {
     const effect = M.finishing.get(x.id), archive = effect?.fromArchive;
     const done = effect && archive == null && x.hold;
     const bg = archive == null ? '' : `<span class="sw-bg sw-${archive ? 'unarch' : 'arch'} hit completed" aria-hidden="true">${ic(archive ? 'undo' : 'arch')}</span>`;
-    return bg + `<span class="chk${done ? ' completed' : ''}"><i>${ic('ok')}</i><input type="checkbox" switch data-a="done" data-v="${E(x.id)}"${x.done ? ' checked' : ''} aria-label="${say}"></span>`;
+    return bg + `<span class="chk${done ? ' completed' : ''}">${checkMark}<input type="checkbox" switch data-a="done" data-v="${E(x.id)}"${x.done ? ' checked' : ''} aria-label="${say}"></span>`;
   };
   /** 押すと iPhone がふるえるボタン。決まる瞬間だけに使う（タブや開く・閉じるには使わない）。 */
   const hx = (b) => `<span class="hx">${b}<input type="checkbox" switch tabindex="-1" aria-hidden="true"></span>`;
@@ -312,9 +313,9 @@ window.View = (() => {
       const memoTm = (x) => (x.at && x.at.length >= 16 ? x.at.slice(11, 16) : '');
       const memoRow = (x, inPin) => {
         if (selecting) {
-          if (inPin) return `<li class="row memo-row memo-nosel${x.done ? ' on' : ''}${!isArch && x.pin ? ' pinned' : ''}" data-id="${E(x.id)}" data-memo="1"><span class="chk"><i>${ic('ok')}</i></span><div class="b"><span><span class="t">${E(x.t)}</span></span>${memoTm(x) ? `<span class="memo-tm">${E(memoTm(x))}</span>` : ''}</div></li>`;
+          if (inPin) return `<li class="row memo-row memo-nosel${x.done ? ' on' : ''}${!isArch && x.pin ? ' pinned' : ''}" data-id="${E(x.id)}" data-memo="1"><span class="chk">${checkMark}</span><div class="b"><span><span class="t">${E(x.t)}</span></span>${memoTm(x) ? `<span class="memo-tm">${E(memoTm(x))}</span>` : ''}</div></li>`;
           const picked = M.memoSel.has(x.id);
-          return `<li class="row memo-row pick${picked ? ' picked' : ''}${x.done ? ' on' : ''}${!isArch && x.pin ? ' pinned' : ''}" data-id="${E(x.id)}" data-memo="1"><button class="b" style="padding-left:0" data-a="memoTick" data-v="${E(x.id)}" aria-pressed="${picked}"><span class="chk" style="flex:none"><i>${ic('ok')}</i></span><span><span class="t">${E(x.t)}</span></span>${!isArch && x.pin ? `<span class="memo-pin" aria-label="固定済み">${ic('tack')}</span>` : ''}${memoTm(x) ? `<span class="memo-tm">${E(memoTm(x))}</span>` : ''}</button></li>`;
+          return `<li class="row memo-row pick${picked ? ' picked' : ''}${x.done ? ' on' : ''}${!isArch && x.pin ? ' pinned' : ''}" data-id="${E(x.id)}" data-memo="1"><button class="b" style="padding-left:0" data-a="memoTick" data-v="${E(x.id)}" aria-pressed="${picked}"><span class="chk" style="flex:none">${checkMark}</span><span><span class="t">${E(x.t)}</span></span>${!isArch && x.pin ? `<span class="memo-pin" aria-label="固定済み">${ic('tack')}</span>` : ''}${memoTm(x) ? `<span class="memo-tm">${E(memoTm(x))}</span>` : ''}</button></li>`;
         }
         return `<li class="row memo-row${x.done ? ' on' : ''}${!isArch && x.pin ? ' pinned' : ''}" data-id="${E(x.id)}" data-memo="1">${chk(x, `${E(x.t)}を完了`)}<button class="b" data-a="sheet" data-v="task" data-i="${E(x.id)}"><span><span class="t">${E(x.t)}</span></span>${!isArch && !inPin && x.pin ? `<span class="memo-pin" aria-label="固定済み">${ic('tack')}</span>` : ''}${memoTm(x) ? `<span class="memo-tm">${E(memoTm(x))}</span>` : ''}</button></li>`;
       };
@@ -468,7 +469,7 @@ window.View = (() => {
   const S = {
     mailbox: () => ['メール', !letters().length ? '<p class="mail-empty">未完了のメールはありません</p>' : `<ul class="letters">${letters().map(x => {
       const href = /^(?:https:\/\/[^/\s]+|googlegmail:)/i.test(x.url || '') ? `href="${E(x.url)}"` : 'aria-disabled="true"';
-      return `<li class="row"><button class="chk" data-a="mailDone" data-v="${E(x.id)}" aria-label="${E(x.t)}を完了"><i></i></button><a class="b" ${href} data-read="${E(x.id)}">${subject(x.t, !x.read && !M.readMail.has(x.id))}<small>${E(x.sender || '')}</small></a></li>`;
+      return `<li class="row"><button class="chk" data-a="mailDone" data-v="${E(x.id)}" aria-label="${E(x.t)}を完了">${checkMark}</button><a class="b" ${href} data-read="${E(x.id)}">${subject(x.t, !x.read && !M.readMail.has(x.id))}<small>${E(x.sender || '')}</small></a></li>`;
     }).join('')}</ul>`],
     countdown() {
       const x = M.sh.countdown, fields = x || M.drafts.countdown;
@@ -595,7 +596,7 @@ ${trip && !unresolved ? `<ul class="card" style="margin-top:20px">${[['行き', 
       const hero = `<div class="g2 one-hero"><button class="btn go" data-a="plan" data-f="plan" data-i="${id}" data-v="${M.T}">今日</button><button class="btn go" data-a="plan" data-f="plan" data-i="${id}" data-v="${day(1)}">明日</button></div>`;
       const subActs = `<div class="${canExt ? 'g2 ' : ''}one-sub"><button class="btn" data-a="sheet" data-v="date" data-i="${id}">その他</button>${canExt ? `<button class="btn ls" data-a="sheet" data-v="ddate" data-i="${id}">${ic('cal')}期限を延ばす</button>` : ''}</div>`;
       b = `<div class="deck"><div class="card one" data-tidy-id="${id}"><div class="mid"><div class="ttl"><p class="big${x.t.length > 28 ? ' long' : ''}">${E(x.t)}</p>${u ? `<p class="meta" style="font-size:16px">${u}</p>` : ''}</div><div class="one-acts">${hero}${subActs}<div class="${toMemo ? 'g4' : 'g3'} act">${toMemo ? `<button class="btn" data-a="plan" data-f="plan" data-i="${id}" data-v="">Inbox</button>` : ''}<button class="btn" data-a="done" data-v="${id}">完了</button><button class="btn" data-a="skip" data-i="${id}">スキップ</button><button class="btn del" data-a="del" data-i="${id}"${x.rep ? ' disabled' : ''}>削除</button></div></div></div></div>${nx ? `<div class="card next" aria-hidden="true"><p class="big">${E(nx.t)}</p></div>` : ''}</div>`;
-    } else b = `<ul class="card">${q.map((x) => (sel ? `<li class="row pick${sel.has(x.id) ? ' on' : ''}"><button class="b" style="padding-left:0" data-a="tick" data-v="${E(x.id)}" aria-pressed="${sel.has(x.id)}"><span class="chk" style="flex:none"><i>${ic('ok')}</i></span><span style="flex:1;overflow-wrap:anywhere">${E(x.t)}${sub(x) ? `<small>${sub(x)}</small>` : ''}</span></button></li>` : row(x))).join('')}</ul>`;
+    } else b = `<ul class="card">${q.map((x) => (sel ? `<li class="row pick${sel.has(x.id) ? ' on' : ''}"><button class="b" style="padding-left:0" data-a="tick" data-v="${E(x.id)}" aria-pressed="${sel.has(x.id)}"><span class="chk" style="flex:none">${checkMark}</span><span style="flex:1;overflow-wrap:anywhere">${E(x.t)}${sub(x) ? `<small>${sub(x)}</small>` : ''}</span></button></li>` : row(x))).join('')}</ul>`;
     const head = top(`整理${M.at ? `<span class="tidy-tot" aria-label="残り${tot}件">${tot}</span>` : ''}`, '', '', 0, sw) + (M.at && M.peak ? gauge(M.peak - tot, M.peak, `整理の進み。あと${tot}件`) : '') + `<div class="stk">${seg}${bar}</div>`;
     return { head, body: b };
   };

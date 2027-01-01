@@ -284,7 +284,8 @@
     resetToast();
     while (pendingToasts.length) {
       const item = pendingToasts.pop();
-      const { history, redo, html, ms } = item;
+      const { history, redo, html, ms, end } = item;
+      if (end && end <= Date.now()) continue;
       if (redo && redo !== M.redo) continue;
       const k = M.hist.indexOf(history);
       if (history && k < 0) continue;
@@ -293,20 +294,38 @@
       tray.innerHTML = safe ? html.replace('data-a="undo" data-v="0"', 'data-a="undo" data-v="' + k + '"') : item.note;
       tray.hidden = false;
       currentToast = item;
-      item.until = Date.now() + ms;
+      const timed = Number.isFinite(ms) && ms > 0;
+      item.until = timed ? Date.now() + ms : 0;
       Fx.rise(tray);
-      tId = setTimeout(showToast, ms);
+      if (timed) tId = setTimeout(showToast, ms);
       return;
     }
     tray.hidden = true;
+  };
+  const dropToast = (key) => {
+    if (!key) return;
+    for (let i = pendingToasts.length - 1; i >= 0; i--) {
+      if (pendingToasts[i].key === key) pendingToasts.splice(i, 1);
+    }
+    if (currentToast?.key === key) showToast();
   };
   const toast = (m, b, ms = 6000) => {
     const acts = Array.isArray(b) ? `<div class="t-acts">${b.filter(Boolean).map(hx).join('')}</div>` : (b ? hx(b) : '');
     const history = acts.includes('data-a="undo"') ? M.hist[0] : null;
     const redo = /data-a="(redo|again)"/.test(acts) ? M.redo : null;
+    const key = m?.key || '';
+    if (key) {
+      for (let i = pendingToasts.length - 1; i >= 0; i--) {
+        if (pendingToasts[i].key === key) pendingToasts.splice(i, 1);
+      }
+      if (currentToast?.key === key) currentToast = null;
+    }
     if (currentToast) {
-      currentToast.ms = currentToast.until - Date.now();
-      if (currentToast.ms > 0) pendingToasts.push(currentToast);
+      if (!Number.isFinite(currentToast.ms) || currentToast.ms <= 0) pendingToasts.push(currentToast);
+      else {
+        currentToast.ms = currentToast.until - Date.now();
+        if (currentToast.ms > 0) pendingToasts.push(currentToast);
+      }
     }
     // 連続完了のまとめ表示は、同じ組の個別表示を置き換える。
     if (b === ALL && history?.g) {
@@ -316,7 +335,7 @@
     }
     if (b === UN && M.tidyOpen && M.mode === 'one') ms = 4000;
     const body = note(m) + (m.event ? `<button class="place-open" data-a="sheet" data-v="place" data-i="${E(m.event)}" aria-label="${E(m.t)}"></button>` : '');
-    pendingToasts.push({ note: body, html: body + acts, history, redo, group: b === ALL, ms });
+    pendingToasts.push({ note: body, html: body + acts, history, redo, group: b === ALL, ms, key, end: m?.end || 0 });
     showToast();
   };
   tray.addEventListener('touchstart', e => {
@@ -494,7 +513,7 @@
     if (bar) { bar.hidden = !(f.on || f.open || View.fltActive(f)); bar.innerHTML = View.fltBarHtml(f); }
     if (pop && !keepPop) { pop.hidden = !f.open; pop.innerHTML = View.fltPopHtml(f); }
   };
-  const ops = AppActions.create({ redraw, $, clone, keep, uid, PLACE, snap, load, applyLoad, loadEvents, enterPair, draw, hush, toast, UN, ALL, drawSheet, reguide, open, hide, openTidySheet, closeTidySheet, field, lot, many, addKeep, line, words, bad, form, fill, keepUi, resetFlt, syncFlt, runSearch: (t) => search(t), clearSearch: () => { M.memoQ = ''; const inp = $('#q'); if (!inp) return; inp.value = ''; resetFlt(1); syncFlt(); search(1); inp.focus({ preventScroll: true }); } });
+  const ops = AppActions.create({ redraw, $, clone, keep, uid, PLACE, snap, load, applyLoad, loadEvents, enterPair, draw, hush, toast, dropToast, UN, ALL, drawSheet, reguide, open, hide, openTidySheet, closeTidySheet, field, lot, many, addKeep, line, words, bad, form, fill, keepUi, resetFlt, syncFlt, runSearch: (t) => search(t), clearSearch: () => { M.memoQ = ''; const inp = $('#q'); if (!inp) return; inp.value = ''; resetFlt(1); syncFlt(); search(1); inp.focus({ preventScroll: true }); } });
   const { A, settle } = ops;
 
   /* 保存の答え。うまくいかなかったものは、Google の今の中身に合わせて、わけを伝える。 */
