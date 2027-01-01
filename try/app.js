@@ -2,7 +2,6 @@
 (() => {
   const { note, M, V, S, G, E, ic, cnt, rest, dueBadge, TIDY, tidyParts, kindOf, chips, pickCal, gotRows, chain, hx, payText, kept, tells, sub, row, score, DIR, vx, streak, fin, live, late, find, name, day, dayOf, hm, md, dn, diff, yen } = View;
   const $ = (s) => document.querySelector(s), clone = (o) => JSON.parse(JSON.stringify(o));
-  const inboxBadge = new URLSearchParams(location.search).get('badge') === '1';
   let told = Net.read('told', []), back, tidyBackEl, tId, loadedAt = 0, reading = 0, want = false;
   M.readNotices = new Set(Net.read('readNotices', []));
   M.drafts = Net.read('draft', {}); M.inst = !!Net.read('inst', 0);
@@ -242,7 +241,7 @@
     nav.style.setProperty('--at', tabs.indexOf(M.tab));
     nav.querySelectorAll('button').forEach((x) => {
       x.dataset.v === M.tab ? x.setAttribute('aria-current', 'page') : x.removeAttribute('aria-current');
-      if (x.dataset.v === '今日' || (inboxBadge && x.dataset.v === 'メモ')) {
+      if (x.dataset.v === '今日' || x.dataset.v === 'メモ') {
         const n = x.dataset.v === '今日' ? dueBadge?.() || 0 : cnt(G['メモ']());
         let em = x.querySelector?.('em');
         if (n > 0) {
