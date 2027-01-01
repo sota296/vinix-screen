@@ -6,7 +6,7 @@ window.View = (() => {
   const jst = (ms) => new Date(ms + 324e5), iso = (d) => d.toISOString().slice(0, 10);
   const dayOf = (ms) => iso(jst(ms)), hm = (ms) => { const d = jst(ms); return d.getUTCHours() + ':' + pad(d.getUTCMinutes()); };
   const atOf = (ms) => { const d = jst(ms); return `${iso(d)}T${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`; };
-  const M = { notices: [], readNotices: new Set(), span: '今日', T: dayOf(Date.now()), items: [], evs: [], lists: [], ask: false, hist: [], tab: '今日', memoView: 'メモ', memoSel: null, memoQ: '', tidy: '遅延', tidyOpen: false, list: null, skip: [], sel: null, mode: 'one', all: false, sh: null, drafts: {}, offline: false, loading: true, at: 0, days: [], streak: null, peak: 0, open: new Set(), openLists: new Set(), pinOpen: false, tidySeen: [], peek: null, tells: [], ti: 0, back: [], front: null, waiting: 0, stop: '', app: false, pair: false, install: false, inst: false, flt: { open: '', on: false, span: '', from: '', to: '', list: '', st: '' } };
+  const M = { countdowns: [], notices: [], readNotices: new Set(), span: '今日', T: dayOf(Date.now()), items: [], evs: [], lists: [], ask: false, hist: [], tab: '今日', memoView: 'メモ', memoSel: null, memoQ: '', tidy: '遅延', tidyOpen: false, list: null, skip: [], sel: null, mode: 'one', all: false, sh: null, drafts: {}, offline: false, loading: true, at: 0, days: [], streak: null, peak: 0, open: new Set(), openLists: new Set(), pinOpen: false, tidySeen: [], peek: null, tells: [], ti: 0, back: [], front: null, waiting: 0, stop: '', app: false, pair: false, install: false, inst: false, flt: { open: '', on: false, span: '', from: '', to: '', list: '', st: '' } };
   const num = (s) => Date.parse(s + 'T00:00:00Z'), diff = (s) => Math.round((num(s) - num(M.T)) / 864e5), day = (n) => iso(new Date(num(M.T) + n * 864e5));
   const md = (s) => { const d = new Date(num(s)); return `${d.getUTCMonth() + 1}/${d.getUTCDate()}(${'日月火水木金土'[d.getUTCDay()]})`; };
   const wcls = (w) => (w === 0 ? 'sun' : w === 6 ? 'sat' : '');
@@ -288,6 +288,14 @@ window.View = (() => {
     const n = cnt(G['遅延']());
     return n ? `<button class="leftover" data-a="tidyOpen" data-v="遅延"><span>整理</span><span class="n">${n}件</span>${ic('r')}</button>` : '';
   };
+  const countdownTiles = () => {
+    const rows = M.countdowns.filter(x => x.date >= M.T).sort((a, b) => a.date.localeCompare(b.date));
+    if (!rows.length) return '';
+    return `<div class="countdowns${rows.length > 3 ? ' scroll' : ''}" role="group" aria-label="残り日数">${rows.map(x => {
+      const n = diff(x.date);
+      return `<button data-a="countdown" data-v="${E(x.id)}" aria-label="${E(x.name)}、${n ? 'あと' + n + '日' : '今日'}" class="${!n ? 'now' : n >= 10000 ? 'far' : n >= 1000 ? 'long' : ''}"><span>${E(x.name)}</span><strong>${n ? n + '<small>日</small>' : '今日'}</strong></button>`;
+    }).join('')}</div>`;
+  };
   const V = {
     メモ() {
       const isArch = M.memoView === 'アーカイブ', blank = M.loading && !M.at, a = G[isArch ? 'アーカイブ' : 'メモ'](), n = cnt(a), selecting = !!M.memoSel;
@@ -326,7 +334,7 @@ window.View = (() => {
       if (M.span !== '今日') {
         const soon = G.soon(), when = (x) => [x.due, x.plan].filter((v) => v && v > M.T).sort()[0];
         const days = [1, 2, 3, 4, 5, 6, 7].map((n) => { const d = day(n); return [n, d, soon.filter((x) => when(x) === d)]; }).filter((a) => a[2].length);
-        return head + (days.map(([n, d, t]) => `<section class="day"><h2>${dayHeading(d, n)}</h2><div class="task-cards">${t.map((x) => `<ul class="card task-card">${row(x, x.due === d ? `期限${x.time ? ' ' + x.time : ''}` : x.due ? `期限 ${dn(x.due)}` : '')}</ul>`).join('')}</div></section>`).join('') || none('1週間、何もないモ〜〜', 'rest'));
+        return head + countdownTiles() + (days.map(([n, d, t]) => `<section class="day"><h2>${dayHeading(d, n)}</h2><div class="task-cards">${t.map((x) => `<ul class="card task-card">${row(x, x.due === d ? `期限${x.time ? ' ' + x.time : ''}` : x.due ? `期限 ${dn(x.due)}` : '')}</ul>`).join('')}</div></section>`).join('') || none('1週間、何もないモ〜〜', 'rest'));
       }
       const dueList = my().filter((x) => x.due && x.due <= M.T).sort(by((x) => `${x.due} ${(x.time || '99').padStart(5, '0')}`)), planList = my().filter((x) => x.plan === M.T && !(x.due && x.due <= M.T) && !late(x)), rows = M.all ? planList : planList.slice(0, 7), e = ev.filter((x) => x.d === M.T && !past(x)), lateCnt = cnt(G['遅延']()), overCnt = cnt(G['期限切れ']()), tidyRow = !lateCnt && overCnt ? `<li class="row p tidy-enter"><button class="b tidy-enter-btn" data-a="tidyOpen"><span class="ask">整理</span>${ic('r')}</button></li>` : '', f = fin().filter((x) => !x.hold).sort(by((x) => String(x.done).padStart(5, '0'))), nf = f.length;
       return head + (e.length ? `<section><h2 class="sr">予定</h2>${evs(e)}</section>` : '') +
@@ -391,8 +399,8 @@ window.View = (() => {
   /** どこに入れるか。いちばん下に固定し、選んでも上の中身だけが入れかわる */
   const kindOf = (w) => (['inbox', 'my', 'pay'].includes(w) ? w : 'list');
   const kinds = (w) => {
-    const l = [['inbox', 'Inbox'], ['my', 'タスク'], ...(M.lists.length ? [['list', 'リスト']] : []), ['pay', '精算']];
-    return `<div class="sw to" style="--n:${l.length};--at:${Math.max(l.findIndex(([v]) => v === kindOf(w)), 0)}"><b></b>${l.map(([v, t]) => `<button data-a="where" data-v="${v}" aria-pressed="${kindOf(w) === v}">${t}</button>`).join('')}</div>`;
+    const l = [['inbox', 'Inbox'], ['my', 'タスク'], ...(M.lists.length ? [['list', 'リスト']] : []), ['pay', '精算'], ['countdown', '残り日数']];
+    return `<div class="sw to" style="--n:${l.length};--at:${Math.max(l.findIndex(([v]) => v === kindOf(w)), 0)}"><b></b>${l.map(([v, t]) => `<button data-a="${v === 'countdown' ? v : 'where'}" data-v="${v}" aria-pressed="${kindOf(w) === v}">${t}</button>`).join('')}</div>`;
   };
   /** 月を1回押せば、その月の日が全部見えるカレンダー。先の日でも、2回押せば選べる。at：日の札に付けるもの */
   const cal = (cur, mon, at, lead = '', end = '') => {
@@ -451,6 +459,13 @@ window.View = (() => {
   const taskInit = (x) => ({ t: x.t, plan: x.where === 'my' && x.plan ? x.plan : '', due: x.due || '', list: isList(x.where) ? x.where : '' });
   const taskDirty = (ed, ed0) => !!ed && !!ed0 && (ed.t.trim() !== ed0.t || ed.plan !== ed0.plan || ed.due !== ed0.due || ed.list !== ed0.list);
   const S = {
+    countdown() {
+      const x = M.sh.countdown, fields = x || M.drafts.countdown;
+      return ['残り日数', `<label class="lab" for="cdName">名前</label><input id="cdName" maxlength="100" autocomplete="off" value="${E(fields?.name)}">
+        <label class="lab" for="cdDate">日付</label><input type="date" id="cdDate" min="${M.T}" max="9999-12-31" value="${E(fields?.date)}">
+        ${err}<button class="btn go" data-a="saveCountdown">${x ? '保存' : '追加'}</button>
+        ${x ? '<button class="btn del" style="margin-top:12px" data-a="deleteCountdown">削除</button>' : ''}`];
+    },
     task(x) {
       const id = E(x.id);
       if (x.bad || x.where === 'pay') return [x.t, `<p>${x.bad ? '日付が読めないので、' : ''}中身は Google タスクで直してほしいモ〜〜</p>`];

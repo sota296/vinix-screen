@@ -280,7 +280,42 @@ window.AppActions = (() => {
       $('#got').innerHTML = gotRows(); const e = $('#got').children[li]; $('#got').scrollTop = e.offsetTop - 40; Fx.got(e); bad(''); words(); if (document.activeElement !== field()) field().focus({ preventScroll: true });
     };
 
+    const writeCountdown = (before, value, id = before?.id || uid()) => {
+      const rev = uid();
+      M.countdowns = M.countdowns.filter(x => x.id !== id);
+      if (value) M.countdowns.push({ id, rev, ...value });
+      Net.push([{ k: 'countdown', id, rev, from: before?.rev || null, value, before }]);
+      snap(); if (M.sh) hide(); draw();
+    };
     const A = {
+      countdown(v) {
+        const x = M.countdowns.find(row => row.id === v);
+        if (!x && v !== 'countdown') return;
+        open('countdown', '', x);
+        if (!x) $('#cdName').focus({ preventScroll: true });
+      },
+      saveCountdown() {
+        if (M.sh?.n !== 'countdown' || stopped()) return;
+        const name = $('#cdName').value.trim(), date = $('#cdDate').value;
+        if (!name) return bad('名前を入れてね', '#cdName');
+        if (!date || !$('#cdDate').validity.valid) return bad('今日以降の日付を選んでね', '#cdDate');
+        const old = M.sh.countdown;
+        if (!old) keep('countdown');
+        writeCountdown(old, { name, date });
+        toast({ i: 'ok', a: old ? '保存した' : '追加した', t: name });
+      },
+      deleteCountdown() {
+        const x = M.sh?.countdown;
+        if (!x || stopped()) return;
+        writeCountdown(x, null);
+        toast({ i: 'del', a: '削除した', t: x.name }, `<button data-a="restoreCountdown" data-v="${E(JSON.stringify(x))}">元に戻す</button>`);
+      },
+      restoreCountdown(v) {
+        if (stopped()) return;
+        const { id, name, date } = JSON.parse(v);
+        hush();
+        if (!M.countdowns.some(x => x.id === id)) writeCountdown(null, { name, date }, id);
+      },
       stats() { Stats.open(); },
       tab(v) { if (v === '整理') { if (M.tab !== '今日') { M.tab = '今日'; M.list = null; M.memoSel = null; M.memoQ = ''; resetFlt?.(); draw(1); } openTidySheet(); return; } if (M.tidyOpen) closeTidySheet(); const same = M.tab === v; if (!same) { if (M.tab === 'リスト') M.back = []; M.memoQ = ''; resetFlt?.(); } const o = ['メモ', '今日', 'リスト', '精算'], dir = Math.sign(o.indexOf(v) - o.indexOf(M.tab)); pos[M.tab] = $('#view').scrollTop; M.tab = v; M.list = null; M.sel = null; M.memoSel = null; M.peek = null; settle(); draw(1); if (same) return; Fx.hop($('nav [aria-current] svg, nav [aria-pressed=true] svg')); $('#view').scrollTop = v === 'メモ' ? $('#view').scrollHeight : (pos[v] || 0); Fx.page($('#view'), dir); Fx.pop($('nav [aria-current] svg')); },
       span(v) { if (M.span === v) return; M.span = v; settle(); const w = $('.sw'), was = w && getComputedStyle(w).getPropertyValue('--at'); draw(); slide(was); [...$('#view').children].slice([...$('#view').children].indexOf($('.sw')) + 1).forEach((e) => Fx.page(e, v === '今日' ? -1 : 1)); },

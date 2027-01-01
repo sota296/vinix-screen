@@ -159,7 +159,7 @@ window.Fx = (() => {
       root.addEventListener('pointerdown', (e) => {
         eat = false; const now = cur(); if (!now || !e.isPrimary || dragging) return;
         const r = root.getBoundingClientRect();
-        if (e.clientX - r.left < 24 || r.right - e.clientX < 24 || e.target.closest('.chk,.sw,.top,.row[data-id]:not(.p):not(.pick):not(.on)')) return;
+        if (e.clientX - r.left < 24 || r.right - e.clientX < 24 || e.target.closest('.chk,.sw,.countdowns,.top,.row[data-id]:not(.p):not(.pick):not(.on)')) return;
         st = { id: e.pointerId, x0: e.clientX, y0: e.clientY, dx: 0, now, on: false, els: [] };
       });
       root.addEventListener('pointermove', (e) => {

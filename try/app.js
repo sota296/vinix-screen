@@ -22,7 +22,7 @@
   const evFrom = (e, n) => ({ id: e.id || 'ev' + n, same: e.same, t: e.t, d: dayOf(e.s), a: e.s, z: e.e, s: hm(e.s), e: hm(e.e), k: e.k || '', place: PLACE[e.k] || e.place || '', go: e.go ? hm(e.go) : '', from: e.from, back: e.back });
   /** れんぞく記録（端末に置く）。今日の分を戻したら、今日の印も消える。 */
   const mark = () => { if (!M.at || dayOf(M.at) !== M.T) return; const on = fin().length > 0; if (on === M.days.includes(M.T)) return; M.days = M.days.filter((d) => d !== M.T).concat(on ? [M.T] : []).slice(-400); Net.write('days', M.days); };
-  const snap = () => { mark(); Net.write('hist', { T: M.T, h: M.hist.map((h) => ({ t: h.t, n: h.n, b: h.b, way: h.way, skip: h.skip, form: h.form, ms: h.ms, g: h.g })) }); Net.write('snap', { T: M.T, at: M.at, items: M.items, notices: M.notices, evs: M.evs, lists: M.lists, ask: M.ask, streak: M.streak }); };
+  const snap = () => { mark(); Net.write('hist', { T: M.T, h: M.hist.map((h) => ({ t: h.t, n: h.n, b: h.b, way: h.way, skip: h.skip, form: h.form, ms: h.ms, g: h.g })) }); Net.write('snap', { T: M.T, at: M.at, countdowns: M.countdowns, items: M.items, notices: M.notices, evs: M.evs, lists: M.lists, ask: M.ask, streak: M.streak }); };
 
   /* 日が過ぎて、日付なしに戻ったもの。リストで一度見たら、次に開いたときは出さない（LINE がすぐ読み直すことがあるので、10分は残す） */
   const saw = Net.read('saw', {}), backs = (r) => { M.back = (r.back || []).filter((b) => !(Date.now() - saw[b.i + b.d] > 6e5)).flatMap((b) => { const n = r.items.find((y) => y.i === b.i); return n ? [{ id: Net.localId(n), k: b.i + b.d }] : []; }); };
@@ -34,7 +34,7 @@
     const held = new Set(M.items.filter((x) => x.hold).map((x) => x.id));
     M.items = r.items.map((n) => { const x = fromServer(n, Net.localId(n)); if (x.done && held.has(x.id)) x.hold = true; return x; });
     M.notices = validNotices(r.notices);
-    M.lists = r.lists; backs(r); if (M.list && !M.lists.some((l) => l.i === M.list)) M.list = null;
+    M.countdowns = r.countdowns || []; M.lists = r.lists; backs(r); if (M.list && !M.lists.some((l) => l.i === M.list)) M.list = null;
     if (M.flt.list && !M.lists.some((l) => l.i === M.flt.list)) M.flt.list = '';
     if (M.sel) { M.sel = new Set([...M.sel].filter(find)); }
     if (M.memoSel) { M.memoSel = new Set([...M.memoSel].filter(find)); }
@@ -92,7 +92,7 @@
   }
   const WHY = { auth: 'ご本人か確かめられなかったモ〜〜。LINE から開き直してほしいモ〜〜。', stopped: 'VINIX がいま止まっているモ〜〜。', door: 'LINE のメニューから開いてほしいモ〜〜。' };
   const wipeMemory = () => {
-    M.items = []; M.evs = []; M.lists = []; M.hist = []; M.days = []; M.back = []; M.drafts = {};
+    M.countdowns = []; M.items = []; M.evs = []; M.lists = []; M.hist = []; M.days = []; M.back = []; M.drafts = {};
     M.sel = null; M.list = null; M.at = 0; M.streak = null; M.redo = null; M.waiting = 0;
     M.notices = []; M.ask = false; M.tells = []; M.ti = 0; M.skip = []; M.open.clear(); M.openLists?.clear(); M.pinOpen = false; M.memoView = 'メモ'; M.memoSel = null; M.memoQ = ''; M.tidySeen = []; M.peek = null; M.tidyOpen = false; told = [];
     M.flt = { open: '', on: false, span: '', from: '', to: '', list: '', st: '' };
@@ -212,7 +212,7 @@
     }
     if (M.tab === 'リスト' && !M.list && (t || !tells().some((q) => q.n === M.ti) || tells().at(-1).n === M.ti)) pick(t);
     const v = $('#view'), y = v.scrollTop, ae = document.activeElement, fk = v.contains(ae) && ae.dataset.a && `[data-a="${ae.dataset.a}"][data-v="${CSS.escape(ae.dataset.v || '')}"]`, o = $('details')?.open, typing = ae?.id === 'q';
-    const html = V[M.tab](); if (html !== shown || t) { v.innerHTML = shown = html; reel(); if (M.finishing?.size) Fx.completed?.(v, M.finishing); } if (o && $('details')) $('details').open = true; v.scrollTop = t ? (M.tab === 'メモ' ? v.scrollHeight : 0) : y;
+    const html = V[M.tab](); if (html !== shown || t) { const left = $('.countdowns')?.scrollLeft; v.innerHTML = shown = html; if (!t && left && $('.countdowns')) $('.countdowns').scrollLeft = left; reel(); if (M.finishing?.size) Fx.completed?.(v, M.finishing); } if (o && $('details')) $('details').open = true; v.scrollTop = t ? (M.tab === 'メモ' ? v.scrollHeight : 0) : y;
     if (!t && ($('#q') || (M.tab === 'メモ' && M.memoSel))) { if ($('#q') && qv) $('#q').value = qv; syncFlt(); if (qv || View.fltActive()) search(); if (typing && $('#q')) $('#q').focus({ preventScroll: true }); }
     if (fk) v.querySelector(fk)?.focus({ preventScroll: true });
     sawBacks();
@@ -425,8 +425,11 @@
     if (job?.body?.f && !['busy', 'saved', 'later'].includes(job.state)) { n = 'trip'; k = job.body.f; }
     if (n === 'pay' && !i) { n = 'add'; w = 'pay'; }
     if (!M.sh) back = document.activeElement;
+    const countdown = n === 'countdown' ? w : null;
+    if (n === 'countdown') w = '';
     const d = M.drafts.add, ok = (v) => v === 'inbox' || v === 'my' || M.lists.some((l) => l.i === v), openL = M.tab === 'リスト' && !M.list && M.openLists?.size === 1 ? [...M.openLists][0] : '', memoAdd = n === 'add' && !w && M.tab === 'メモ';
     M.sh = { n, i, k, text: d?.t || '', w: memoAdd ? 'inbox' : w || (M.tab === 'リスト' && (M.list || openL)) || (ok(d?.w) ? d.w : 'inbox'), plan: memoAdd ? '' : d?.plan >= M.T ? d.plan : '', dl: memoAdd ? '' : d?.dl >= M.T ? d.dl : '', got: [], fix: null, pick: '', open: -1, f: x ? { ...x } : { dir: '', who: '', what: '', put: '', ...M.drafts.pay } };
+    if (n === 'countdown') M.sh.countdown = countdown || null;
     if (n === 'notices') M.sh.notices = M.notices; // 読み直しで行き先が入れ替わらないようにする
     if (n === 'task' && x) { M.sh.ed0 = View.taskInit(x); M.sh.ed = { ...M.sh.ed0 }; M.sh.cal = ''; }
     if (n === 'date' || n === 'ddate') { const o = i.includes(',') ? {} : x, dd = M.drafts['task' + i]?.due ?? o.due; M.sh.side = n === 'date' ? 'plan' : 'due'; M.sh.v0 = { plan: o.where === 'my' && o.plan >= M.T ? o.plan : '', due: dd >= M.T ? dd : '' }; M.sh.v = { ...M.sh.v0 }; }
@@ -482,6 +485,21 @@
   /* 保存の答え。うまくいかなかったものは、Google の今の中身に合わせて、わけを伝える。 */
   const SAY = { has_children: '中に小さなタスクがあるので、ここでは動かせないモ〜〜', klms: 'K-LMS の課題なので、そこは変えられないモ〜〜', repeat: 'くり返しのタスクなので、Google タスクで変えてほしいモ〜〜', recurrence: 'くり返しのタスクなので、Google タスクで変えてほしいモ〜〜', assigned: 'ほかの場所から来たタスクなので、動かせないモ〜〜', nolist: '入れる先のリストが見つからないモ〜〜' };
   function result(out) {
+    if (out[0]?.q.k === 'countdown') {
+      const { q, r } = out[0];
+      if (!['ok', 'same'].includes(r.s)) {
+        want = true;
+        if (q.value && !q.before) keep('countdown', q.value);
+        hush();
+        toast({ i: 'bad', a: r.s === 'full' ? '保存する空きが足りないモ〜〜' : r.s === 'conflict' ? 'ほかで変わったモ〜〜' : '残り日数を保存できなかったモ〜〜', t: q.value?.name || q.before?.name }, '', 12000);
+      }
+      if (!Net.pending(q.id)) {
+        M.countdowns = M.countdowns.filter(x => x.id !== q.id);
+        const row = r.row === undefined ? q.before : r.row;
+        if (row) M.countdowns.push(row);
+      }
+      M.offline = false; M.stop = ''; snap(); redraw(); return;
+    }
     const pinNo = out.filter((o) => o.q.k === 'pin' && !['ok', 'same'].includes(o.r.s));
     const archNo = out.filter((o) => o.q.k === 'archive' && !['ok', 'same'].includes(o.r.s));
     const no = out.filter((o) => o.q.k !== 'pin' && o.q.k !== 'archive' && !['ok', 'same'].includes(o.r.s));
@@ -653,6 +671,15 @@
     if (e.key === 'Enter' && M.sh?.n === 'add' && ['ad', 'who', 'what', 'amt'].includes(e.target.id) && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); const n = { who: '#what', what: '#amt' }[e.target.id]; n ? $(n).focus({ preventScroll: true }) : A.add(); }
   });
   document.addEventListener('paste', (e) => { const t = e.target.id === 'ad' && e.clipboardData?.getData('text'); if (t && /\n/.test(t)) { e.preventDefault(); e.target.setRangeText(t.trim().replace(/\s*\n\s*/g, ' '), e.target.selectionStart, e.target.selectionEnd, 'end'); e.target.dispatchEvent(new Event('input', { bubbles: true })); } });
+  // 開いたまま日本の午前0時を越えたときも、残り日数を更新する。
+  function scheduleMidnight() {
+    const wait = 864e5 - (Date.now() + 324e5) % 864e5;
+    setTimeout(() => {
+      if (M.countdowns.length && !document.hidden && M.T !== dayOf(Date.now())) load();
+      scheduleMidnight();
+    }, wait + 100);
+  }
+  scheduleMidnight();
   document.addEventListener('visibilitychange', () => { if (document.hidden) { settle(); return; } if (M.install || M.pair) return; Net.flush(); if (M.app || Date.now() - loadedAt > 60000 || M.T !== dayOf(Date.now())) load(); });
   window.addEventListener('online', () => { if (M.install || M.pair) return; M.offline ? A.online() : Net.flush(); });
 
@@ -665,7 +692,7 @@
   }
   if (!(M.app && !Net.hasDt?.())) {
     const s0 = Net.read('snap', null);
-    if (s0) { Object.assign(M, { items: s0.items, notices: validNotices(s0.notices), evs: s0.evs, lists: s0.lists, ask: s0.ask, at: s0.at, streak: s0.streak || null }); if (s0.T !== M.T) M.items = M.items.filter((x) => !x.done || Net.pending(x.id)); settle(); }
+    if (s0) { Object.assign(M, { countdowns: s0.countdowns || [], items: s0.items, notices: validNotices(s0.notices), evs: s0.evs, lists: s0.lists, ask: s0.ask, at: s0.at, streak: s0.streak || null }); if (s0.T !== M.T) M.items = M.items.filter((x) => !x.done || Net.pending(x.id)); settle(); }
     const h0 = Net.read('hist', null); if (h0 && h0.T === M.T) M.hist = h0.h; // 開き直しても、その日のうちは戻せる
     M.days = Net.read('days', []);
   }

@@ -217,6 +217,11 @@ window.Net = (() => {
       const r = known.length ? (await ask({ op: 'archive', items: known.map((p) => ({ i: ref[p.id].i, archive: !!p.archive })) })).r : [];
       return part.map((p) => { const n = known.indexOf(p); return { q: p, id: p.id, r: n < 0 ? { s: 'gone', n: null } : r[n] }; });
     }
+    if (q.k === 'countdown') {
+      const { id, rev, from, value } = q;
+      const { r } = await ask({ op: 'countdown', id, rev, from, value });
+      return [{ q, id, r }];
+    }
     if (q.k === 'mklist') {
       const r = await ask({ op: 'mklist', name: q.name });
       if (gen !== g0) throw new Error('stale');
