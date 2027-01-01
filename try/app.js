@@ -385,6 +385,7 @@
     const hd = t && typeof t === 'object' && t.input ? `<h2 id="sht" class="sr" tabindex="-1">編集</h2>${t.input}` : `<h2 id="sht" tabindex="-1">${E(t)}</h2>`;
     const menu = !!popAnchor(M.sh.n);
     $('#shade').classList.toggle('top-menu', menu);
+    $('#shade').classList.toggle('notice-menu', M.sh.n === 'notices');
     if (menu) {
       placeMenu();
       s.innerHTML = `<h2 id="sht" tabindex="-1"${M.sh.notices?.length === 0 ? '' : ' class="sr"'}>${E(t)}</h2>${b}`;

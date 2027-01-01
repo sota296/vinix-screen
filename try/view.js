@@ -274,7 +274,7 @@ window.View = (() => {
   const tidyButton = () => {
     if (M.tab !== '今日' || M.span !== '今日' || M.tidyOpen || (M.loading && !M.at)) return '';
     const n = cnt(G['遅延']());
-    return n ? `<button class="leftover" data-a="tidyOpen" data-v="遅延"><span>整理する</span><span class="n">${n}件</span>${ic('r')}</button>` : '';
+    return n ? `<button class="leftover" data-a="tidyOpen" data-v="遅延"><span>整理</span><span class="n">${n}件</span>${ic('r')}</button>` : '';
   };
   const V = {
     メモ() {
@@ -502,7 +502,7 @@ ${trip ? `<ul class="card" style="margin-top:20px">${[['行き', 'from'], ['帰�
     notices: () => ['お知らせ', `<ul class="card">${M.sh.notices.map(x => {
       const kind = x.kind || x.id;
       const icon = kind === 'mail' ? 'mail' : kind === 'connection' ? 'disconnect' : 'bell';
-      return `<li class="row p"><a class="b" href="${E(x.url)}"><span>${ic(icon)}${E(x.title)}</span>${ic('r')}</a></li>`;
+      return `<li class="row p"><a class="b" href="${E(x.url)}"><span>${ic(icon)}${E(x.title)}</span>${ic('out')}</a></li>`;
     }).join('')}</ul>`],
     more: () => ['そのほか', `<ul class="card">${link('Google タスクを開く', '', 'gt', '')}${M.app ? '' : link('ホーム画面に置く', '', 'sheet', 'home')}${link('使い方', '', 'sheet', 'help')}${M.app ? link('このアプリの接続を切る', '', 'sheet', 'unpair', 'red') : ''}</ul>`],
     home() {

@@ -397,10 +397,11 @@ h2 .who{font-size:20px;font-weight:700;color:var(--ink);overflow:hidden;text-ove
 /* 整理の入口と全画面シート */
 .row+.row.tidy-enter::before{inset-inline-start:16px}
 .tidy-enter-btn svg.i{color:var(--go)}
-.leftover{width:100%;height:52px;padding:0 16px;border-radius:16px;background:var(--go);color:#fff;box-shadow:0 3px 0 var(--god);display:flex;align-items:center;gap:8px;font-size:17px;font-weight:700;transition:transform .12s,box-shadow .12s}
-.leftover .n{margin-left:auto;font:inherit;font-variant-numeric:tabular-nums;color:inherit}
-.leftover svg.i{width:18px;height:18px;color:inherit;stroke-width:2.4}
-.leftover.dn{transform:translateY(2px);box-shadow:0 1px 0 var(--god)}
+/* 中央のカプセル。件数と矢印も同じタップ領域に収める。 */
+.leftover{margin:auto;width:fit-content;min-height:44px;padding:0 14px 0 20px;border-radius:24px;background:var(--tint);color:var(--go);border:1px solid light-dark(#a6d8ba,#286745);box-shadow:0 2px 0 light-dark(#aad2bb,#215539),0 4px 10px #073f2012;display:flex;align-items:center;justify-content:center;gap:9px;font-size:16px;font-weight:700;transition:transform .12s,box-shadow .12s}
+.leftover .n{font-size:12px;font-weight:400;color:var(--sub);font-variant-numeric:tabular-nums;white-space:nowrap}
+.leftover svg.i{width:16px;height:16px;margin-left:-4px;stroke-width:2.4}
+.leftover.dn{transform:translateY(2px);box-shadow:none}
 .done-list summary{height:44px;min-height:44px;color:var(--sub);font-size:15px;gap:8px}
 .newlist-btn{background:var(--card)!important;box-shadow:0 2px 10px light-dark(rgba(0,0,0,.07),rgba(0,0,0,.28)),0 4px 0 var(--edge)}
 .newlist-btn.dn{box-shadow:0 1px 4px light-dark(rgba(0,0,0,.06),rgba(0,0,0,.22)),0 0 0 var(--edge)}
@@ -518,15 +519,16 @@ h2 .who{font-size:20px;font-weight:700;color:var(--ink);overflow:hidden;text-ove
 #phone:has(#memo-find:not([hidden])) #view{padding-bottom:calc(150px + env(safe-area-inset-bottom,0px))}
 #phone:has(#memo-find:not([hidden])) #toast{bottom:calc(144px + env(safe-area-inset-bottom,0px))}
 /* 知らせが24px下から現れる途中も、整理ボタンの上に収める。 */
-#phone:has(#memo-find:not([hidden]) .leftover) #toast{bottom:calc(168px + env(safe-area-inset-bottom,0px))}
+#phone:has(#memo-find:not([hidden]) .leftover) #toast{bottom:calc(164px + env(safe-area-inset-bottom,0px))}
 #phone.kb #memo-find{bottom:8px}#phone.kb:has(#memo-find:not([hidden])) #view{padding-bottom:68px}#phone.kb:has(#memo-find:not([hidden])) #toast{bottom:66px}
 #phone:has(#memo-find:not([hidden]) .qflt:not([hidden])) #view{padding-bottom:calc(190px + env(safe-area-inset-bottom,0px))}
 #phone:has(#memo-find:not([hidden]) .qflt:not([hidden])) #toast{bottom:calc(184px + env(safe-area-inset-bottom,0px))}
 #phone.kb:has(#memo-find:not([hidden]) .qflt:not([hidden])) #view{padding-bottom:108px}
 #phone.kb:has(#memo-find:not([hidden]) .qflt:not([hidden])) #toast{bottom:106px}
-/* 整理ボタンの下位置86px＋高さ52px＋隙間8px。牛柄は画面全体に残す。 */
+/* 整理ボタンの下位置88px＋高さ44px＋隙間8px。牛柄は画面全体に残す。 */
 #phone:has(#memo-find:not([hidden]) .leftover){background:var(--bg) var(--cow) center/cover no-repeat}
-#phone:has(#memo-find:not([hidden]) .leftover) #view{margin-bottom:calc(146px + env(safe-area-inset-bottom,0px));padding-bottom:8px;background:none}
+#phone:has(#memo-find:not([hidden]) .leftover) #view{margin-bottom:calc(140px + env(safe-area-inset-bottom,0px));padding-bottom:8px;background:none}
+#memo-find:has(.leftover){bottom:calc(88px + env(safe-area-inset-bottom,0px));width:fit-content;margin:auto}
 #phone.kb:has(#memo-find:not([hidden]) .leftover) #view{margin-bottom:68px}
 #phone.kb:has(#memo-find:not([hidden]) .leftover) #toast{bottom:90px}
 @media(display-mode:standalone){#view{padding-top:env(safe-area-inset-top,0px)}}
@@ -541,6 +543,21 @@ h2 .who{font-size:20px;font-weight:700;color:var(--ink);overflow:hidden;text-ove
 #shade.top-menu .b>span{display:flex;align-items:center;gap:10px;min-width:0}
 #shade.top-menu span>svg.i{color:var(--go);stroke-width:1.8}
 #shade.top-menu h2:not(.sr){padding:14px 16px;font-size:16px}
+
+/* お知らせだけ、ベルを残してその下の一覧をぼかす */
+#phone:has(#shade.notice-menu:not([hidden],.bye)) .tools .bell{background:var(--go);color:var(--ongo);box-shadow:0 3px 10px #0002}
+#shade.notice-menu{--bell-x:calc(var(--menu-right) + var(--menu-center))}
+#shade.notice-menu:not(.bye){background:light-dark(#101b291f,#0005)}
+#shade.notice-menu::before{content:"";position:absolute;inset:calc(var(--menu-top) - 6px) 0 0;pointer-events:none;-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px);transition:opacity .16s}
+#shade.notice-menu #sheet{top:calc(var(--menu-top) + 8px);right:16px;width:min(336px,100% - 32px);max-height:calc(100% - var(--menu-top) - 24px);border-radius:22px;box-shadow:0 14px 36px #0003,0 2px 6px #0001;transform-origin:calc(100% - var(--bell-x) + 16px) -14px}
+#shade.notice-menu::after{content:"";position:absolute;top:calc(var(--menu-top) - 2px);right:calc(var(--bell-x) - 13px);width:26px;height:11px;background:var(--scard);clip-path:polygon(0 100%,44% 6%,50% 3%,56% 6%,100% 100%);pointer-events:none;transform-origin:50% -4px;animation:menuOpen .2s cubic-bezier(.2,.8,.25,1)}
+#shade.notice-menu.bye::before,#shade.notice-menu.bye::after{opacity:0;animation:none}
+#shade.notice-menu .b{min-height:68px;padding:12px 18px;font-weight:400}
+#shade.notice-menu .b>span{gap:12px}
+#shade.notice-menu span>svg.i{width:40px;height:40px;padding:9px;border-radius:14px;background:color-mix(in srgb,var(--go) 11%,transparent);stroke-width:2}
+#shade.notice-menu .b>svg.i{color:var(--go);width:19px;height:19px;stroke-width:1.9}
+#shade.notice-menu .row+.row::before{inset-inline:70px 18px}
+#shade.notice-menu .b:is(:active,:focus-visible,.dn){background:color-mix(in srgb,var(--go) 12%,transparent)}
 </style>
 </head>
 <body>
@@ -594,15 +611,15 @@ h2 .who{font-size:20px;font-weight:700;color:var(--ink);overflow:hidden;text-ove
 <symbol id="i-book" viewBox="0 0 24 24"><path d="M12 6c-2-1.5-5-2-8-1.5v13c3-.5 6 0 8 1.5m0-13c2-1.5 5-2 8-1.5v13c-3-.5-6 0-8 1.5M12 6v13"/></symbol>
 <symbol id="i-tabs" viewBox="0 0 24 24"><rect x="4" y="8" width="11" height="11" rx="2.5"/><path d="M9 8V6.5A2.5 2.5 0 0 1 11.5 4H17.5A2.5 2.5 0 0 1 20 6.5V12.5A2.5 2.5 0 0 1 17.5 15H15"/></symbol>
 </defs></svg>
-<script src="config.js?v=de5c0ec0"></script>
-<script src="net.js?v=de5c0ec0"></script>
-<script src="view.js?v=de5c0ec0"></script>
-<script src="fx.js?v=de5c0ec0"></script>
-<script src="guide.js?v=de5c0ec0"></script>
-<script src="stats-view.js?v=de5c0ec0"></script>
-<script src="stats.js?v=de5c0ec0"></script>
-<script src="app-actions.js?v=de5c0ec0"></script>
-<script src="app.js?v=de5c0ec0"></script>
-<script src="trial.js?v=de5c0ec0"></script>
+<script src="config.js?v=4108f1af"></script>
+<script src="net.js?v=4108f1af"></script>
+<script src="view.js?v=4108f1af"></script>
+<script src="fx.js?v=4108f1af"></script>
+<script src="guide.js?v=4108f1af"></script>
+<script src="stats-view.js?v=4108f1af"></script>
+<script src="stats.js?v=4108f1af"></script>
+<script src="app-actions.js?v=4108f1af"></script>
+<script src="app.js?v=4108f1af"></script>
+<script src="trial.js?v=4108f1af"></script>
 </body>
 </html>
