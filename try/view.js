@@ -11,6 +11,10 @@ window.View = (() => {
   const md = (s) => { const d = new Date(num(s)); return `${d.getUTCMonth() + 1}/${d.getUTCDate()}(${'日月火水木金土'[d.getUTCDay()]})`; };
   const wcls = (w) => (w === 0 ? 'sun' : w === 6 ? 'sat' : '');
   const mdH = (s) => { const d = new Date(num(s)), w = d.getUTCDay(), c = wcls(w), wd = '日月火水木金土'[w]; return `${d.getUTCMonth() + 1}/${d.getUTCDate()}(${c ? `<i class="wd ${c}">${wd}</i>` : wd})`; };
+  const dayHeading = (s, n) => {
+    const d = new Date(num(s)), w = d.getUTCDay();
+    return `${d.getUTCMonth() + 1}/${d.getUTCDate()}<span class="${wcls(w)}">${'日月火水木金土'[w]}</span>${n === 1 ? '<span>明日</span>' : ''}`;
+  };
   const dn = (s) => ({ 0: '今日', 1: '明日' }[diff(s)] ?? md(s));
   const ic = (n) => `<svg class="i" aria-hidden="true"><use href="#i-${n}"/></svg>`, yen = (n) => (n == null ? '金額は未定' : n.toLocaleString('ja-JP') + '円');
   /* 知らせ {i 絵, a 結果, t どれのことか, x 添えること, w どこから→どこへ}。絵が日付なら、カレンダーの形にする。文だけなら、うまくいかなかった知らせ。 */
@@ -73,13 +77,12 @@ window.View = (() => {
     return a.filter(Boolean).join('、');
   };
   /* 丸は本物のスイッチ（見えない）。iPhone では、指で押すと本体がふるえる。 */
-  const mark = (x) => {
-    const effect = M.finishing.get(x.id);
-    if (!effect || (!x.hold && effect.fromArchive == null)) return '';
-    const [color, icon] = effect.fromArchive == null ? ['ok', 'ok'] : effect.fromArchive ? ['unarch', 'undo'] : ['arch', 'arch'];
-    return `<span class="sw-bg sw-${color} hit completed" aria-hidden="true">${ic(icon)}</span>`;
+  const chk = (x, say) => {
+    const effect = M.finishing.get(x.id), archive = effect?.fromArchive;
+    const done = effect && archive == null && x.hold;
+    const bg = archive == null ? '' : `<span class="sw-bg sw-${archive ? 'unarch' : 'arch'} hit completed" aria-hidden="true">${ic(archive ? 'undo' : 'arch')}</span>`;
+    return bg + `<span class="chk${done ? ' completed' : ''}"><i>${ic('ok')}</i><input type="checkbox" switch data-a="done" data-v="${E(x.id)}"${x.done ? ' checked' : ''} aria-label="${say}"></span>`;
   };
-  const chk = (x, say) => mark(x) + `<span class="chk"><i>${ic('ok')}</i><input type="checkbox" switch data-a="done" data-v="${E(x.id)}"${x.done ? ' checked' : ''} aria-label="${say}"></span>`;
   /** 押すと iPhone がふるえるボタン。決まる瞬間だけに使う（タブや開く・閉じるには使わない）。 */
   const hx = (b) => `<span class="hx">${b}<input type="checkbox" switch tabindex="-1" aria-hidden="true"></span>`;
   const rowBadge = (x) => {
@@ -323,7 +326,7 @@ window.View = (() => {
       if (M.span !== '今日') {
         const soon = G.soon(), when = (x) => [x.due, x.plan].filter((v) => v && v > M.T).sort()[0];
         const days = [1, 2, 3, 4, 5, 6, 7].map((n) => { const d = day(n); return [n, d, soon.filter((x) => when(x) === d)]; }).filter((a) => a[2].length);
-        return head + (days.map(([n, d, t]) => `<section class="day"><h2>${n < 2 ? `明日<span>${mdH(d)}</span>` : mdH(d)}</h2><div class="task-cards">${t.map((x) => `<ul class="card task-card">${row(x, x.due === d ? `期限${x.time ? ' ' + x.time : ''}` : x.due ? `期限 ${dn(x.due)}` : '')}</ul>`).join('')}</div></section>`).join('') || none('1週間、何もないモ〜〜', 'rest'));
+        return head + (days.map(([n, d, t]) => `<section class="day"><h2>${dayHeading(d, n)}</h2><div class="task-cards">${t.map((x) => `<ul class="card task-card">${row(x, x.due === d ? `期限${x.time ? ' ' + x.time : ''}` : x.due ? `期限 ${dn(x.due)}` : '')}</ul>`).join('')}</div></section>`).join('') || none('1週間、何もないモ〜〜', 'rest'));
       }
       const dueList = my().filter((x) => x.due && x.due <= M.T).sort(by((x) => `${x.due} ${(x.time || '99').padStart(5, '0')}`)), planList = my().filter((x) => x.plan === M.T && !(x.due && x.due <= M.T) && !late(x)), rows = M.all ? planList : planList.slice(0, 7), e = ev.filter((x) => x.d === M.T && !past(x)), lateCnt = cnt(G['遅延']()), overCnt = cnt(G['期限切れ']()), tidyRow = !lateCnt && overCnt ? `<li class="row p tidy-enter"><button class="b tidy-enter-btn" data-a="tidyOpen"><span class="ask">整理</span>${ic('r')}</button></li>` : '', f = fin().filter((x) => !x.hold).sort(by((x) => String(x.done).padStart(5, '0'))), nf = f.length;
       return head + (e.length ? `<section><h2 class="sr">予定</h2>${evs(e)}</section>` : '') +

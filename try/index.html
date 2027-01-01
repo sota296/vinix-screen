@@ -390,7 +390,11 @@ h2 .who{font-size:20px;font-weight:700;color:var(--ink);overflow:hidden;text-ove
 .gd{display:grid;gap:10px}.gd .lab{margin:8px 0 0}.gd h3{font-size:16px;margin:12px 0 0}.gd ul{list-style:none;margin:0;padding:0;display:grid;gap:10px}.gd li{display:grid;gap:2px;line-height:1.55}.gd li span{color:var(--sub)}.gd li>span:first-child{color:inherit;padding-left:1em;text-indent:-1em}.gd li>span:first-child::before{content:"・"}.gd li.in{display:flex;gap:10px}.gd .eg{padding:14px 16px;display:grid;gap:4px}.gd .eg .lab{margin:0}.gd>.btn{margin-top:14px}
 /* 今日の予定＝ミニマムなタイムライン */
 .tl{padding:0 4px}.tl.dim,.tev.dim{opacity:.55}.tev+.tev,.tev+.tgo{margin-top:10px}.tev>button,.tgo>button{display:grid;grid-template-columns:42px 14px 1fr;column-gap:8px;width:100%;border-radius:10px;transition:background-color .3s}.tev>button.dn,.tgo>button.dn{background:var(--fill);transition:background-color .05s .04s}.tev>button{min-height:46px;align-items:stretch}.tev .tt{display:flex;flex-direction:column;justify-content:space-between;text-align:right;font-size:14px;font-weight:500;line-height:16px;color:var(--ink);font-variant-numeric:tabular-nums;white-space:nowrap}.tev .tr{position:relative;width:14px}.tev .d1,.tev .d2{position:absolute;left:3px;width:8px;height:8px;border-radius:50%;z-index:1}.tev .d1{top:4px;background:var(--go)}.tev .d2{bottom:4px;border:2px solid var(--go);background:var(--bg)}details .tev .d2{background:var(--card)}.tev .ln{position:absolute;top:8px;bottom:8px;left:6px;width:2px;background:var(--go)}.tev .tb{display:flex;align-items:center;min-width:0;overflow-wrap:anywhere}.tev .tbi{display:block;min-width:0}.tev .tb b{display:block;font-size:15px;font-weight:700;line-height:1.3;color:var(--ink)}.tev .tb small{display:block;font-size:12px;line-height:1.3;color:var(--sub);margin-top:1px}.tgo>button{height:26px;align-items:center}.tgo .tt{text-align:right;font-size:13px;line-height:16px;color:var(--sub);font-variant-numeric:tabular-nums;white-space:nowrap}.tgo .tr{height:16px;width:0;justify-self:center;border-left:2px dotted light-dark(#b0b0b8,#5a5a62)}.tgo .tb{display:flex;align-items:center;color:var(--sub)}.tgo .tb svg{width:14px;height:14px;flex:none}details .tl{padding:12px 14px}details ul:not(:empty){border-top:1px solid var(--line)}
-.day+.day{margin-top:36px}.day h2{font-size:22px}.due{margin-top:16px}.todo{margin-top:20px}.due+.todo{margin-top:14px}
+.day+.day{margin-top:36px}.day h2{font-size:22px;gap:6px;font-variant-numeric:tabular-nums}
+.day h2 span{flex:none;font-size:13px}
+.day h2 span.sat{color:color-mix(in srgb,light-dark(#1769c2,#7bb8ff) 55%,var(--sub))}
+.day h2 span.sun{color:color-mix(in srgb,var(--red) 55%,var(--sub))}
+.due{margin-top:16px}.todo{margin-top:20px}.due+.todo{margin-top:14px}
 .task-cards{display:flex;flex-direction:column;gap:8px}
 .due-card{background:var(--due-bg);border:1px solid var(--due-line)}.due-card .t{font-weight:400}
 .und{display:block;width:100%;text-align:center;margin-top:8px}
@@ -471,6 +475,13 @@ h2 .who{font-size:20px;font-weight:700;color:var(--ink);overflow:hidden;text-ove
 .sw-bg.completed{justify-content:center;z-index:3;transition:none}
 .sw-bg.completed svg.i{width:40px;height:40px;transform:none;animation:done-pop .25s ease-out}
 @keyframes done-pop{0%{transform:scale(.45)}58%{transform:scale(1.28)}100%{transform:scale(1)}}
+.chk.completed::before{content:"";position:absolute;width:440px;height:440px;border-radius:50%;background:radial-gradient(#62cb930d,#70d6a142 62%,transparent 72%);opacity:0;animation:done-wave .6s linear;animation-delay:inherit}
+.chk.completed i{position:relative}
+.chk.completed svg.i{width:16px;height:16px;stroke-width:3;stroke-dasharray:24;animation:done-draw .24s ease-out}
+.chk.completed+.b{position:relative}
+.chk.completed+.b .t{color:var(--ink);background:none}
+@keyframes done-draw{from{stroke-dashoffset:24}to{stroke-dashoffset:0}}
+@keyframes done-wave{from{transform:scale(0);opacity:1}35%{opacity:1}to{transform:scale(1);opacity:0}}
 .row:has(>.completed){pointer-events:none}
 /* 検索窓と×ボタン・絞り込み */
 .qwrap{position:relative;margin-bottom:14px}#memo-find .qwrap{margin-bottom:0}
@@ -630,15 +641,15 @@ h2 .who{font-size:20px;font-weight:700;color:var(--ink);overflow:hidden;text-ove
 <symbol id="i-book" viewBox="0 0 24 24"><path d="M12 6c-2-1.5-5-2-8-1.5v13c3-.5 6 0 8 1.5m0-13c2-1.5 5-2 8-1.5v13c-3-.5-6 0-8 1.5M12 6v13"/></symbol>
 <symbol id="i-tabs" viewBox="0 0 24 24"><rect x="4" y="8" width="11" height="11" rx="2.5"/><path d="M9 8V6.5A2.5 2.5 0 0 1 11.5 4H17.5A2.5 2.5 0 0 1 20 6.5V12.5A2.5 2.5 0 0 1 17.5 15H15"/></symbol>
 </defs></svg>
-<script src="config.js?v=c675f2f5"></script>
-<script src="net.js?v=c675f2f5"></script>
-<script src="view.js?v=c675f2f5"></script>
-<script src="fx.js?v=c675f2f5"></script>
-<script src="guide.js?v=c675f2f5"></script>
-<script src="stats-view.js?v=c675f2f5"></script>
-<script src="stats.js?v=c675f2f5"></script>
-<script src="app-actions.js?v=c675f2f5"></script>
-<script src="app.js?v=c675f2f5"></script>
-<script src="trial.js?v=c675f2f5"></script>
+<script src="config.js?v=897f5073"></script>
+<script src="net.js?v=897f5073"></script>
+<script src="view.js?v=897f5073"></script>
+<script src="fx.js?v=897f5073"></script>
+<script src="guide.js?v=897f5073"></script>
+<script src="stats-view.js?v=897f5073"></script>
+<script src="stats.js?v=897f5073"></script>
+<script src="app-actions.js?v=897f5073"></script>
+<script src="app.js?v=897f5073"></script>
+<script src="trial.js?v=897f5073"></script>
 </body>
 </html>

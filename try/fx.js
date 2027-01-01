@@ -61,7 +61,7 @@ window.Fx = (() => {
       for (const mark of root.querySelectorAll('.completed')) {
         const row = mark.closest('.row'), box = row.closest('.memo-card,.task-card') || row;
         const effect = pending.get(row.dataset.id), elapsed = performance.now() - effect.at;
-        mark.querySelector('svg').style.animationDelay = -elapsed + 'ms';
+        mark.style.animationDelay = mark.querySelector('svg').style.animationDelay = -elapsed + 'ms';
         const h = box.offsetHeight + 'px';
         box.animate([{ height: h, minHeight: h, opacity: 1 }, { height: '0px', minHeight: '0px', opacity: 0 }],
           { duration: 150, delay: effect.wait - elapsed, easing: OUT, fill: 'forwards' });
