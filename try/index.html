@@ -614,8 +614,8 @@ h2 .who{font-size:20px;font-weight:700;color:var(--ink);overflow:hidden;text-ove
 .tools:has(.envelope):has([data-v=hist]) .fi{font-size:16px}
 .tools:has(.envelope):has([data-v=hist]) .f{width:20px;height:20px}
 #shade.notice-menu .subject{display:block;min-width:0;overflow-wrap:anywhere;font-weight:400}
-#shade.notice-menu .subject.unread{font-weight:600}
-.subject.unread::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:7px;vertical-align:2px;background:light-dark(#087bee,#55aaff)}
+#shade.notice-menu .subject.unread{position:relative;font-weight:600}
+.subject.unread::before{content:"";position:absolute;left:-10px;top:calc(.5lh - 4px);width:8px;height:8px;border-radius:50%;pointer-events:none;background:light-dark(#087bee,#55aaff)}
 #shade.mail-menu #sheet,#shade.mail-menu::after{background:var(--bg)}
 #shade.mail-menu #sheet{padding:8px}
 #shade.mail-menu .letters{display:grid;gap:8px;margin:0;padding:0}
@@ -677,15 +677,15 @@ h2 .who{font-size:20px;font-weight:700;color:var(--ink);overflow:hidden;text-ove
 <symbol id="i-book" viewBox="0 0 24 24"><path d="M12 6c-2-1.5-5-2-8-1.5v13c3-.5 6 0 8 1.5m0-13c2-1.5 5-2 8-1.5v13c-3-.5-6 0-8 1.5M12 6v13"/></symbol>
 <symbol id="i-tabs" viewBox="0 0 24 24"><rect x="4" y="8" width="11" height="11" rx="2.5"/><path d="M9 8V6.5A2.5 2.5 0 0 1 11.5 4H17.5A2.5 2.5 0 0 1 20 6.5V12.5A2.5 2.5 0 0 1 17.5 15H15"/></symbol>
 </defs></svg>
-<script src="config.js?v=0798805a"></script>
-<script src="net.js?v=0798805a"></script>
-<script src="view.js?v=0798805a"></script>
-<script src="fx.js?v=0798805a"></script>
-<script src="guide.js?v=0798805a"></script>
-<script src="stats-view.js?v=0798805a"></script>
-<script src="stats.js?v=0798805a"></script>
-<script src="app-actions.js?v=0798805a"></script>
-<script src="app.js?v=0798805a"></script>
-<script src="trial.js?v=0798805a"></script>
+<script src="config.js?v=d34790c3"></script>
+<script src="net.js?v=d34790c3"></script>
+<script src="view.js?v=d34790c3"></script>
+<script src="fx.js?v=d34790c3"></script>
+<script src="guide.js?v=d34790c3"></script>
+<script src="stats-view.js?v=d34790c3"></script>
+<script src="stats.js?v=d34790c3"></script>
+<script src="app-actions.js?v=d34790c3"></script>
+<script src="app.js?v=d34790c3"></script>
+<script src="trial.js?v=d34790c3"></script>
 </body>
 </html>
