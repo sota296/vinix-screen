@@ -2,6 +2,7 @@
 (() => {
   const { note, M, V, S, G, E, ic, cnt, rest, dueBadge, TIDY, tidyParts, kindOf, chips, pickCal, gotRows, chain, hx, payText, kept, tells, sub, row, score, DIR, vx, streak, fin, live, late, find, name, day, dayOf, hm, md, dn, diff, yen } = View;
   const $ = (s) => document.querySelector(s), clone = (o) => JSON.parse(JSON.stringify(o));
+  const inboxBadge = new URLSearchParams(location.search).get('badge') === '1';
   let told = Net.read('told', []), back, tidyBackEl, tId, loadedAt = 0, reading = 0, want = false;
   M.readNotices = new Set(Net.read('readNotices', []));
   M.drafts = Net.read('draft', {}); M.inst = !!Net.read('inst', 0);
@@ -43,9 +44,27 @@
     if (M.sh?.n === 'notices') A.notices();
     if (r.noInbox || r.noPay) toast(`Google タスクに「${r.noInbox ? 'Inbox' : '精算'}」のリストが見つからないモ〜〜`, '', 12000);
   };
-  const loadEvents = () => {
-    const g0 = Net.gen();
-    return Net.ask({ op: 'events' }).then((r) => { if (r.ev && !M.pair && Net.gen() === g0) { M.evs = r.ev.map(evFrom); M.ask = r.ask; snap(); redraw(); } return !!r.ev; }, () => false);
+  let eventRead = 0;
+  const loadEvents = async () => {
+    const g0 = Net.gen(), seq = ++eventRead;
+    const r = await Net.ask({ op: 'events' }).catch(() => null);
+    if (M.pair || Net.gen() !== g0 || seq !== eventRead) return false;
+    const valid = Array.isArray(r?.ev);
+    // 簡易版の予定には照合できる印がない。回答中の予定は前回の表示を残す。
+    const jobs = M.drafts.places || [];
+    const fresh = valid && r.ask;
+    if (valid && (fresh || !jobs.length)) {
+      const evs = r.ev.map(evFrom);
+      // 読み取れなかった回答中の予定には、再入力の入口だけ残す。照合には使わない。
+      const missing = M.evs.filter(x => jobs.some(j => j.id === x.id && j.end > Date.now()) &&
+        !evs.some(e => e.id === x.id));
+      M.evs = evs.concat(missing);
+      M.ask = r.ask;
+    }
+    ops.checkPlaces(fresh, new Set(fresh ? r.ev.map(e => e.id) : []));
+    snap();
+    redraw();
+    return valid;
   };
 
   /** 全部読み直す。保存待ちがあるあいだは、終わってから読む。 */
@@ -54,7 +73,7 @@
     const g0 = Net.gen();
     if (reading === g0 || Net.size()) { want = true; if (Net.size()) Net.flush(); return; }
     reading = g0; want = false; M.loading = true; M.T = dayOf(Date.now()); redraw();
-    const evs = Net.ask({ op: 'events' }).then((r) => { if (r.ev && !M.pair && Net.gen() === g0) { M.evs = r.ev.map(evFrom); M.ask = r.ask; } return !!r.ev; }, () => false);
+    const evs = loadEvents();
     try {
       const r = await Net.ask({ op: 'load' });
       if (Net.gen() !== g0) return;
@@ -87,7 +106,7 @@
   /* ---- 描く ---- */
   /* 保存の答えなど、うしろで起きた変化を描く。指が触れているあいだは待つ（押したボタンが入れかわって、押せなくなるため）。 */
   let touching = false, later = false, shown = '', wide = '', bye = 0;
-  const redraw = () => { if (touching || gliding || Fx.busy()) later = true; else if (!M.sh) draw(); };
+  const redraw = () => { if (touching || gliding || Fx.busy()) later = true; else if (!M.sh) draw(); else later = true; };
   let tEnd; document.addEventListener('pointerdown', () => { clearTimeout(tEnd); touching = true; }, true); // すぐつかみ直したときに、前の指の「離した」で描き直さない
   for (const n of ['pointerup', 'pointercancel']) document.addEventListener(n, () => { clearTimeout(tEnd); tEnd = setTimeout(() => { touching = false; if (later) { later = false; redraw(); } }, 420); }, true);
   /* LINE は開いてすぐ1回、画面を読み直すことがある。どこを見ていたかを覚えて、続きから出す。 */
@@ -219,12 +238,12 @@
       } else { tbulk.innerHTML = ''; tbulk.hidden = true; }
     }
     const nav = $('nav'), tabs = ['メモ', '今日', 'リスト', '精算'];
-    if (!nav.firstChild) nav.innerHTML = '<b></b>' + ['memo', 'today', 'list', 'yen'].map((i, k) => hx(`<button data-a="tab" data-v="${tabs[k]}">${ic(i)}${tabs[k]}</button>`)).join('');
+    if (!nav.firstChild) nav.innerHTML = '<b></b>' + ['memo', 'today', 'list', 'yen'].map((i, k) => hx(`<button data-a="tab" data-v="${tabs[k]}">${ic(i)}${i === 'memo' ? 'Inbox' : tabs[k]}</button>`)).join('');
     nav.style.setProperty('--at', tabs.indexOf(M.tab));
     nav.querySelectorAll('button').forEach((x) => {
       x.dataset.v === M.tab ? x.setAttribute('aria-current', 'page') : x.removeAttribute('aria-current');
-      if (x.dataset.v === '今日') {
-        const n = dueBadge?.() || 0;
+      if (x.dataset.v === '今日' || (inboxBadge && x.dataset.v === 'メモ')) {
+        const n = x.dataset.v === '今日' ? dueBadge?.() || 0 : cnt(G['メモ']());
         let em = x.querySelector?.('em');
         if (n > 0) {
           if (!em) { em = document.createElement('em'); x.append(em); }
@@ -238,6 +257,12 @@
     const g = th?.querySelector('.gauge b'); if (g) { if (wide && wide !== g.style.width) Fx.bar(g, wide); wide = g.style.width; }
   }
   const tray = $('#toast'), pendingToasts = [];
+  // 検索・候補・一括操作の面が伸びても、知らせの登場時の移動24pxと隙間4pxを確保する。
+  if (typeof ResizeObserver !== 'undefined') {
+    new ResizeObserver(([entry]) => {
+      tray.style.setProperty('--find-height', entry.target.offsetHeight + 'px');
+    }).observe($('#memo-find'));
+  }
   let currentToast, dragToast;
   const resetToast = () => {
     clearTimeout(tId);
@@ -288,7 +313,7 @@
       }
     }
     if (b === UN && M.tidyOpen && M.mode === 'one') ms = 4000;
-    const body = note(m);
+    const body = note(m) + (m.event ? `<button class="place-open" data-a="sheet" data-v="place" data-i="${E(m.event)}" aria-label="${E(m.t)}"></button>` : '');
     pendingToasts.push({ note: body, html: body + acts, history, redo, group: b === ALL, ms });
     showToast();
   };
@@ -397,6 +422,8 @@
     let k; if (n.startsWith('trip:')) { [, k] = n.split(':'); i = n.slice(6 + k.length); n = 'trip'; }
     const x = i ? find(i.split(',')[0]) : undefined;
     if (i && !x) return draw();
+    const job = n === 'place' ? M.drafts.places?.find(j => j.id === i) : null;
+    if (job?.body?.f && !['busy', 'saved', 'later'].includes(job.state)) { n = 'trip'; k = job.body.f; }
     if (n === 'pay' && !i) { n = 'add'; w = 'pay'; }
     if (!M.sh) back = document.activeElement;
     const d = M.drafts.add, ok = (v) => v === 'inbox' || v === 'my' || M.lists.some((l) => l.i === v), openL = M.tab === 'リスト' && !M.list && M.openLists?.size === 1 ? [...M.openLists][0] : '', memoAdd = n === 'add' && !w && M.tab === 'メモ';
@@ -411,7 +438,7 @@
   };
   /** 知らせの［場所を決める］から来たとき、その予定の画面を開く。none：予定を読み終えても見つからないときに言うこと */
   const toPlace = async (none) => { const g = goal.place; if (!g || g.done) return; const x = await Net.marked(M.evs, g.e); if (g.done || (!x && !none)) return; g.done = 1; if (!x) return toast(none, '', 12000); if (M.sh) return; hush(); open(g.f ? `trip:${g.f}:${x.id}` : 'place', x.id); if (g.same && M.sh) { M.sh.same = 1; drawSheet(1); } };
-  const hide = (e) => { ops.stopCode(); const got = M.sh?.got?.length, sd = $('#shade'); if (got && e !== false) said(); M.sh = null; if ($('#sheet').contains(document.activeElement)) document.activeElement.blur?.(); resetKb(); sd.classList.add('bye'); clearTimeout(bye); bye = setTimeout(() => { sd.hidden = true; $('#sheet').innerHTML = ''; }, 210); keepUi(); syncInert(); if (back?.isConnected) back.focus?.({ preventScroll: true }); };
+  const hide = (e) => { ops.stopCode(); const got = M.sh?.got?.length, sd = $('#shade'); if (got && e !== false) said(); M.sh = null; if ($('#sheet').contains(document.activeElement)) document.activeElement.blur?.(); resetKb(); sd.classList.add('bye'); clearTimeout(bye); bye = setTimeout(() => { sd.hidden = true; $('#sheet').innerHTML = ''; }, 210); keepUi(); syncInert(); if (later) { later = false; redraw(); } if (back?.isConnected) back.focus?.({ preventScroll: true }); };
   /** いま書く欄 */
   const field = () => $(M.sh.w === 'pay' ? '#who' : '#ad');
   /** 続けてやったひとまとまりの件数 */
@@ -450,7 +477,7 @@
     if (bar) { bar.hidden = !(f.on || f.open || View.fltActive(f)); bar.innerHTML = View.fltBarHtml(f); }
     if (pop && !keepPop) { pop.hidden = !f.open; pop.innerHTML = View.fltPopHtml(f); }
   };
-  const ops = AppActions.create({ $, clone, keep, uid, PLACE, snap, load, applyLoad, loadEvents, enterPair, draw, hush, toast, UN, ALL, drawSheet, reguide, open, hide, openTidySheet, closeTidySheet, field, lot, many, addKeep, line, words, bad, form, fill, keepUi, resetFlt, syncFlt, runSearch: (t) => search(t), clearSearch: () => { M.memoQ = ''; const inp = $('#q'); if (!inp) return; inp.value = ''; resetFlt(1); syncFlt(); search(1); inp.focus({ preventScroll: true }); } });
+  const ops = AppActions.create({ redraw, $, clone, keep, uid, PLACE, snap, load, applyLoad, loadEvents, enterPair, draw, hush, toast, UN, ALL, drawSheet, reguide, open, hide, openTidySheet, closeTidySheet, field, lot, many, addKeep, line, words, bad, form, fill, keepUi, resetFlt, syncFlt, runSearch: (t) => search(t), clearSearch: () => { M.memoQ = ''; const inp = $('#q'); if (!inp) return; inp.value = ''; resetFlt(1); syncFlt(); search(1); inp.focus({ preventScroll: true }); } });
   const { A, settle } = ops;
 
   /* 保存の答え。うまくいかなかったものは、Google の今の中身に合わせて、わけを伝える。 */
@@ -495,15 +522,45 @@
   }
   const idle = () => { M.waiting = 0; if (want) load(); else redraw(); };
 
-  let fltBlurT;
+  let fltBlurT, press;
+  const inSearch = (t) => t.closest?.('.qwrap') && !t.closest?.('.memo-arch-btn,.memo-sel-btn');
   document.addEventListener('pointerdown', (e) => {
-    if (e.target.closest?.('.qwrap') && !e.target.closest?.('.memo-arch-btn,.memo-sel-btn')) { clearTimeout(fltBlurT); return; }
-    if (M.flt.open || M.flt.on) { M.flt.open = ''; M.flt.on = false; syncFlt(); }
+    if (press && e.isPrimary === false) { press.moved = true; return; }
+    press = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: false };
+    if (inSearch(e.target)) clearTimeout(fltBlurT);
   }, true);
+  const trackPress = (e) => {
+    if (!press || e.pointerId !== press.id) return;
+    if (e.type === 'pointercancel' || Math.hypot(e.clientX - press.x, e.clientY - press.y) > 10) press.moved = true;
+  };
+  for (const type of ['pointermove', 'pointerup', 'pointercancel']) document.addEventListener(type, trackPress, true);
+  const hasDraft = () => [...$('#sheet').querySelectorAll('input:not([type]),input[type=text],textarea')].some((el) => {
+    if (el.closest?.('[hidden]')) return false;
+    if (el.id === 'pl') return el.value !== el.defaultValue || !!M.drafts['place' + M.sh.i];
+    if (el.id === 'tn') return el.value !== M.sh.ed0.t;
+    if (['who', 'what', 'amt'].includes(el.id) && M.sh.n === 'pay') return !$('#sheet [data-a=pay]').disabled;
+    return !!el.value;
+  });
+  const cancelBackground = (t) => {
+    if (M.sh) {
+      if (t.id === 'shade' && !hasDraft()) hide();
+      return;
+    }
+    if (t.closest?.('button,input,textarea,a,label,summary,.row,.memo-card,.pin-bar,#memo-find,#tabs,#toast,#bulk,#tidy-bulk')) return;
+    if (M.tidyOpen) {
+      if (t.id === 'tidy-sh') closeTidySheet();
+      else if (M.sel && t.closest?.('#tidy-body')) A.select();
+    } else if (M.memoSel && t.closest?.('#view')) A.memoSelClose();
+  };
   document.addEventListener('mousedown', (e) => {
     if (e.target.closest?.('.qwrap') && !e.target.closest?.('input')) e.preventDefault();
   });
   document.addEventListener('click', (e) => {
+    const moved = press?.moved && e.detail !== 0;
+    press = null;
+    if (!moved && !inSearch(e.target) && (M.flt.open || M.flt.on)) {
+      M.flt.open = ''; M.flt.on = false; syncFlt();
+    }
     const b = e.target.matches('.hx>input') ? e.target.previousElementSibling : e.target.closest('[data-a]');
     if (performance.now() < ops.lock() && b?.dataset.a !== 'undo') return;
     if (b) {
@@ -516,8 +573,7 @@
         return A.undo(k, b);
       }
       A[b.dataset.a](b.dataset.v, b);
-    } else if (e.target.id === 'shade') hide();
-    else if (e.target.id === 'tidy-sh') closeTidySheet();
+    } else if (!moved) cancelBackground(e.target);
   });
   let memoY = null;
   const search = (typed) => {
@@ -548,7 +604,7 @@
     if (n === 'focusout' && (e.target?.id === 'q' || e.target?.closest?.('.qwrap'))) {
       if (!e.relatedTarget?.closest?.('.qwrap')) {
         clearTimeout(fltBlurT);
-        fltBlurT = setTimeout(() => { if (document.activeElement?.closest?.('.qwrap') || M.flt.open) return; M.flt.on = false; syncFlt(); }, 180);
+        fltBlurT = setTimeout(() => { if (press || document.activeElement?.closest?.('.qwrap') || M.flt.open) return; M.flt.on = false; syncFlt(); }, 180);
       }
     }
     setTimeout(fit, 60); setTimeout(fit, 400);
@@ -584,9 +640,14 @@
     if (e.target.id === 'ad') { addKeep(); words(); }
     if (s.n === 'task' && $('#tn') && s.ed) { s.ed.t = $('#tn').value; const g = $('#sheet [data-a=taskOk]'); if (g) g.disabled = !View.taskDirty(s.ed, s.ed0); }
     if (['who', 'what', 'amt'].includes(e.target.id)) form();
-    if (s.n === 'place' && $('#pl')) keep('place' + s.i, $('#pl').value);
+    if (e.target.id === 'pl') {
+      bad('');
+      $('#opt').textContent = '';
+    }
+    if (['place', 'trip'].includes(s.n) && $('#pl')) keep('place' + s.i, $('#pl').value);
   });
   document.addEventListener('keydown', (e) => {
+    press = null;
     if (e.key === 'Escape') { if (M.sh) hide(); else if (M.tidyOpen) closeTidySheet(); else if (M.memoSel) A.memoSelClose(); else if (M.flt.open) { M.flt.open = ''; syncFlt(); } }
     /* 改行キーで1件入る。漢字の変換を決めるための改行は、数えない。 */
     if (e.key === 'Enter' && M.pair && e.target.id === 'code' && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); A.pair(); }
@@ -683,5 +744,5 @@ const writing = () => /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName) 
     await first;
     if (Net.size()) { want = true; Net.flush(); } else await load();
     if (goal.guide) Guide.load(reguide); if (!M.app && !window.VINIX.base) Net.line().catch(() => {});
-  }).catch(() => { M.loading = false; stuck('door'); });
+  }).catch(() => { M.loading = false; ops.checkPlaces(false); stuck('door'); });
 })();

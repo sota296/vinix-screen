@@ -80,14 +80,14 @@ window.AppActions = (() => {
       const z = now(all); Net.push(a.flatMap(([id, x], n) => change(id, x, z[n][1]))); Stats.dirty(); snap(); return { l, a, z };
     };
     const title = (x) => (x.where === 'pay' && x.who ? [x.who, x.what].filter(Boolean).join('　') : x.t);
-    const at = (x) => (x.where !== 'my' ? name(x.where) : x.plan ? dn(x.plan) : late(x) ? '遅延' : 'メモ');
+    const at = (x) => (x.where !== 'my' ? name(x.where) : x.plan ? dn(x.plan) : late(x) ? '遅延' : 'Inbox');
     /** 戻した結果を、3つに分けて言う：何をした・どれを・どこからどこへ。ab は [戻す前, 戻した後] */
     const told2 = (ab, skip) => {
       const n = ab.length, [x, y] = ab[0] || [], t = skip ? skip.t : ab.map(([p, q]) => title(q || p)).join('、'), all = (f) => ab.every(([p, q]) => p && q && f(p) === f(x) && f(q) === f(y)) && f(x) !== f(y), arrow = (f) => `<s>${E(f(x))}</s><i>→</i><b>${E(f(y))}</b>`;
       const say = (a, w = '') => ({ i: 'undo', a, t: (n > 1 ? n + '件　' : '') + t, w }); if (skip) return say('スキップをやめた');
       if (ab.every((q) => !q[1])) return say('追加をやめた'); if (ab.every((q) => !q[0])) return say('削除をやめた', n > 1 ? '' : `<b>${E(at(y))}</b>にあります`);
       const dl = (q) => (q.due ? '期限 ' + dn(q.due) : '期限なし');
-      for (const f of [(q) => (q.done ? '完了' : '未完了'), (q) => (q.arch ? 'アーカイブ' : 'メモ'), at, dl, ...(n < 2 ? [(q) => (q.where === 'pay' ? [DIR[q.dir], q.amt == null ? '未定' : yen(q.amt)].join(' ') : q.t)] : [])]) if (all(f)) return say('元に戻した', arrow(f));
+      for (const f of [(q) => (q.done ? '完了' : '未完了'), (q) => (q.arch ? 'アーカイブ' : 'Inbox'), at, dl, ...(n < 2 ? [(q) => (q.where === 'pay' ? [DIR[q.dir], q.amt == null ? '未定' : yen(q.amt)].join(' ') : q.t)] : [])]) if (all(f)) return say('元に戻した', arrow(f));
       return say('元に戻した');
     };
     const toast2 = (n, b) => toast(n, b, M.tidyOpen && M.mode === 'one' ? 5000 : 8000);
@@ -121,13 +121,13 @@ window.AppActions = (() => {
     const setPlan = (i, v, f = 'plan', wish) => {
       if (v && v < M.T) return bad('今日より前の日は選べないモ〜〜');
       const a = i.split(',').filter(find), d = v && (diff(v) < 2 ? dn(v) : md(v)); if (!a.length) return draw();
-      op({ i: v ? { d: v } : 'none', a: !v ? 'メモ' : f === 'due' ? `期限 ${d}` : d, t: nm(a) }, a, () => a.map(find).forEach((x) => { if (a.length === 1) take(x); if (wish) x.wish = 1; x.where = 'my'; if (v) { x[f] = v; delete x.arch; } else delete x[f]; if (f === 'plan') delete x.late; delete x.done; delete x.hold; delete x.hint; }));
+      op({ i: v ? { d: v } : 'none', a: !v ? 'Inbox' : f === 'due' ? `期限 ${d}` : d, t: nm(a) }, a, () => a.map(find).forEach((x) => { if (a.length === 1) take(x); if (wish) x.wish = 1; x.where = 'my'; if (v) { x[f] = v; delete x.arch; } else delete x[f]; if (f === 'plan') delete x.late; delete x.done; delete x.hold; delete x.hint; }));
     };
     /** カレンダーで選んだ、やる日と期限をまとめて入れる。変えたほうだけを書きかえる */
     const setDays = (i, v, v0, wish) => {
       const a = i.split(',').filter(find), P = v.plan !== v0.plan, D = v.due !== v0.due, d = (k) => (diff(v[k]) < 2 ? dn(v[k]) : md(v[k])), n = nm(a); if (!a.length) return draw(); if (!D) return setPlan(i, v.plan, 'plan', wish);
       const end = v.due ? `期限 ${d('due')}` : '期限なし', on = P ? v.plan : v.due;
-      op({ i: on ? { d: on } : 'none', a: !P ? end : v.plan ? d('plan') : 'メモ', x: P ? end : '', t: nm(a) }, a, () => a.map(find).forEach((x) => { if (a.length === 1) take(x); if (wish && v.plan) x.wish = 1; if (v.due) x.due = v.due; else delete x.due; if (P) { delete x.late; if (v.plan) x.plan = v.plan; else delete x.plan; } if (v.plan || v.due) delete x.arch; if (P || v.due) x.where = 'my'; for (const k of ['done', 'hold', 'hint']) delete x[k]; }));
+      op({ i: on ? { d: on } : 'none', a: !P ? end : v.plan ? d('plan') : 'Inbox', x: P ? end : '', t: nm(a) }, a, () => a.map(find).forEach((x) => { if (a.length === 1) take(x); if (wish && v.plan) x.wish = 1; if (v.due) x.due = v.due; else delete x.due; if (P) { delete x.late; if (v.plan) x.plan = v.plan; else delete x.plan; } if (v.plan || v.due) delete x.arch; if (P || v.due) x.where = 'my'; for (const k of ['done', 'hold', 'hint']) delete x[k]; }));
     };
     const toList = (x, w) => { x.where = w; for (const k of ['due', 'plan', 'late', 'hint', 'done', 'hold', 'arch']) delete x[k]; if (!x.kl) delete x.time; };
     /* 画面を離れたら完了した行の一時表示を解除する */
@@ -162,21 +162,106 @@ window.AppActions = (() => {
       h.g = m ? h0.g : uid(); if (m) { snap(); toast({ i: 'ok', a: `${many(h.g)}件完了`, t: lot(h.g) }, ALL); }
     };
 
-    /* ---- 予定の場所。地図で調べるので、答えを待ってから変える ---- */
-    async function place(x, body, said) {
-      if (stopped()) return;
-      const s = M.sh, bs = [...$('#sheet').querySelectorAll('button:not(.x)')]; bs.forEach((b) => { b.disabled = true; }); bad('調べているモ〜〜');
-      let r; try { r = await Net.ask({ op: 'place', e: x.id, ...body }); } catch (e) { if (e && e.message === 'stale') return; r = { status: 'failed' }; }
-      const here = M.sh === s; if (here) { bs.forEach((b) => { b.disabled = false; }); bad(''); }
-      if (r.status === 'saved') {
-        keep('place' + x.id); if (here) hide();
-        const go = (r.travels || []).find((t) => t.way === 'go');
-        toast({ i: 'pin', a: body.k === 'undecided' ? '場所は未定' : said(r.name), x: body.k !== 'undecided' && go ? `${hm(go.start)} 出発` : '', t: x.t, w: r.again && body.k === 'undecided' ? '前の日にもう一度聞きます' : r.later ? '移動は、1時間以内にカレンダーに入ります' : '' });
-        return load();
+    // 保存要求はこの画面で一度だけ。端末に残った要求は予定の読み取りだけで照合する。
+    const activePlaces = new Set();
+    const checkingAgain = new WeakSet();
+    const jobs = () => M.drafts.places || [];
+    const persistPlaces = () => keep('places', jobs().filter(j => j.end > Date.now()));
+    const matches = (x, j) => {
+      if (!x || x.a !== j.start) return false;
+      if (j.body.f) return (x[j.body.f] || '') === j.name;
+      return x.k === j.kind && (j.kind !== 'place' || !!j.name && x.place === j.name);
+    };
+    function announce(j, x) {
+      const ok = ['saved', 'later'].includes(j.state);
+      const a = ok ? (j.body.f ? (j.body.f === 'from' ? '行き' : '帰り') + 'を変えた' :
+        PLACE[j.kind] || (j.kind === 'undecided' ? '場所は未定' : j.name)) :
+        j.state === 'choose' ? 'どれモ〜〜？' : j.state === 'notfound' ? 'その場所は見つからなかったモ〜〜' : '場所を保存できなかったモ〜〜';
+      toast({ i: ok ? (j.state === 'later' ? 'clock' : 'ok') : 'bad', a, t: x.t, event: j.id,
+        w: j.state === 'later' ? '移動は、1時間以内にカレンダーに入ります' : '' });
+    }
+    function checkPlaces(fresh, ids) {
+      for (const j of jobs()) {
+        if (activePlaces.has(j) || j.end <= Date.now()) continue;
+        const x = M.evs.find(e => e.id === j.id);
+        const confirmed = fresh && (!ids || ids.has(j.id)) && matches(x, j);
+        if (j.state === 'busy' || j.uncertain) {
+          const first = j.state === 'busy';
+          // 開き直した直後は、前の画面から送った回答より先に予定が届くことがある。
+          const wait = j.sent + 6000 - Date.now();
+          if (first && fresh && !confirmed && wait > 0 && wait <= 6000) {
+            if (!checkingAgain.has(j)) {
+              checkingAgain.add(j);
+              setTimeout(() => { if (jobs().includes(j) && j.state === 'busy') loadEvents(); }, wait);
+            }
+            continue;
+          }
+          if (confirmed && !j.unchanged && !j.ambiguous) {
+            j.state = 'saved';
+            delete j.uncertain;
+            keep('place' + j.id);
+          } else {
+            j.state = 'failed';
+            j.uncertain = true;
+          }
+          if (first && x) announce(j, x);
+        } else if (fresh && ['saved', 'later'].includes(j.state)) {
+          if (!confirmed) j.state = 'failed';
+          else if (x.go) j.state = 'saved';
+        }
+        if (M.sh?.i === j.id && !$('#pl') && x) drawSheet();
       }
-      if (!here) return r.status === 'failed' && toast('場所を保存できなかったモ〜〜');
-      if (r.status === 'choose') { $('#opt').innerHTML = `<span class="lab">どれモ〜〜？</span><div style="display:grid;gap:10px">${r.options.map((o, n) => `<button class="btn" data-a="opt" data-v="${n}" data-i="${E(x.id)}">${E(o.name)}<small class="meta">${E(o.address)}</small></button>`).join('')}</div>`; s.said = said; s.body = body; return; }
-      bad(r.status === 'notfound' ? 'その場所は見つからなかったモ〜〜。町の名前もつけてほしいモ〜〜' : r.status === 'old' ? 'この予定は、変わったか終わっているモ〜〜' : 'つながらなくて、入れられなかったモ〜〜。書いたものは残っています。');
+      if (jobs().length) persistPlaces();
+    }
+    async function place(x, body) {
+      const prev = jobs().find(j => j.id === x.id);
+      if (M.sh?.i !== x.id || prev?.state === 'busy' || !body) return;
+      const choice = prev?.options?.[body.i];
+      const retry = body === prev?.body;
+      const j = { id: x.id, start: x.a, end: x.z, body, sent: Date.now(), state: 'busy',
+        kind: body.k && body.k !== 'same' ? body.k : 'place',
+        name: (retry && prev.name) || choice?.name || body.text || (body.k === 'same' ? x.same : PLACE[body.k]) || '',
+        ambiguous: retry ? prev.ambiguous : !!choice && prev.options.filter(o => o.name === choice.name).length > 1, retrying: !!prev && !['saved', 'later'].includes(prev.state) };
+      j.unchanged = matches(x, j);
+      if (body.text) keep('place' + j.id, body.text);
+      activePlaces.add(j);
+      keep('places', [...jobs().filter(p => p.id !== j.id), j]);
+      snap();
+      hide();
+      draw();
+      let r;
+      try { r = await Net.ask({ op: 'place', e: x.id, ...body }); }
+      catch (e) { if (e?.message === 'stale') return; r = {}; }
+      finally { activePlaces.delete(j); }
+      if (!jobs().includes(j)) return;
+      const current = M.evs.find(e => e.id === j.id) || x;
+      if (!r?.status || r.status === 'failed') {
+        // 応答だけが失われた場合も、保存は繰り返さず予定を照合する。
+        await loadEvents();
+        return;
+      }
+      if (r.status === 'saved') {
+        j.state = r.later ? 'later' : 'saved';
+        j.kind = r.k || j.kind;
+        j.name = r.name || j.name;
+        keep('place' + j.id);
+        if (body.f) current[body.f] = j.name;
+        else Object.assign(current, { k: j.kind, place: PLACE[j.kind] || j.name });
+        const go = r.travels?.find(t => t.way === 'go');
+        current.go = go ? hm(go.start) : '';
+        snap();
+      } else if (r?.status === 'choose' && Array.isArray(r.options) && r.options.length) {
+        j.state = 'choose';
+        j.options = r.options.map(({ name, address }) => ({ name, address }));
+      } else {
+        j.state = ['old', 'notfound'].includes(r?.status) ? r.status : 'failed';
+        j.uncertain = j.state === 'failed';
+      }
+      persistPlaces();
+      if (M.sh?.i === j.id) drawSheet();
+      ctx.redraw();
+      announce(j, current);
+      if (r.status === 'saved') loadEvents();
     }
 
     /* 選んでいる印が、前の場所からすべって移る */
@@ -252,7 +337,7 @@ window.AppActions = (() => {
         } else if (v === 'unarchive') {
           const a = ids.filter((i) => View.canMemoUnarch(find(i)));
           if (!a.length) return;
-          op({ i: 'undo', a: a.length > 1 ? `${a.length}件メモに戻した` : 'メモに戻した', t: a.map((i) => title(find(i))).join('、') }, a, () => {
+          op({ i: 'undo', a: a.length > 1 ? `${a.length}件Inboxに戻した` : 'Inboxに戻した', t: a.map((i) => title(find(i))).join('、') }, a, () => {
             a.map(find).forEach((x) => { delete x.arch; });
           });
         } else if (v === 'done') {
@@ -268,7 +353,7 @@ window.AppActions = (() => {
       archive(v, source) {
         const x = find(v); if (!x || x.done || x.bad || (!x.arch && x.pin)) return hide();
         const next = !x.arch;
-        op({ i: next ? 'arch' : 'undo', a: next ? 'アーカイブ' : 'メモに戻した', t: x.t }, [x.id], () => {
+        op({ i: next ? 'arch' : 'undo', a: next ? 'アーカイブ' : 'Inboxに戻した', t: x.t }, [x.id], () => {
           if (source === 'swipe') showMark(x.id, { fromArchive: !next, wait: markWait, at: performance.now() });
           if (next) x.arch = 1; else delete x.arch;
           if (!M.items.some((y) => y.pin && !y.done && !y.arch)) M.pinOpen = false;
@@ -351,7 +436,7 @@ window.AppActions = (() => {
           return op({ i: 'list', a: name(ed.list), x: T ? '名前も変えた' : '', t: ed.t }, [x.id], () => { if (T) x.t = ed.t; toList(x, ed.list); });
         }
         if (L && !ed.list && !ed.plan && !ed.due) {
-          return op({ i: 'none', a: 'メモ', x: T ? '名前も変えた' : '', t: ed.t }, [x.id], () => {
+          return op({ i: 'none', a: 'Inbox', x: T ? '名前も変えた' : '', t: ed.t }, [x.id], () => {
             if (T) x.t = ed.t;
             x.where = 'my';
             for (const k of ['plan', 'due', 'late', 'done', 'hold', 'hint']) delete x[k];
@@ -360,7 +445,7 @@ window.AppActions = (() => {
         }
         if (P || D) {
           const end = D ? (ed.due ? `期限 ${fmt(ed.due)}` : '期限なし') : '';
-          const a = P ? (ed.plan ? fmt(ed.plan) : ed.due ? 'やる日なし' : 'メモ') : end;
+          const a = P ? (ed.plan ? fmt(ed.plan) : ed.due ? 'やる日なし' : 'Inbox') : end;
           const ex = [P && end, T && '名前も変えた'].filter(Boolean).join('・');
           const icn = P && ed.plan ? { d: ed.plan } : D && ed.due ? { d: ed.due } : 'none';
           return op({ i: icn, a, x: ex, t: ed.t }, [x.id], () => {
@@ -444,9 +529,21 @@ window.AppActions = (() => {
         const a = e.dataset.i ? e.dataset.i.split(',').filter(find) : [], temp = uid();
         op({ i: 'list', a: w, x: 'リストを作った', t: a.length ? nm(a) : '' }, a, () => { M.lists = [...M.lists, { i: temp, n: w }]; a.map(find).forEach((x) => { if (a.length === 1) take(x); toList(x, temp); }); }, { k: 'mklist', name: w, temp });
       },
-      place(v, e) { const x = find(e.dataset.i); if (!x) return hide(); if (v) return place(x, { k: v }, (n) => PLACE[v] || n || '前と同じ場所'); const t = $('#pl').value.trim(); t ? place(x, { text: t }, (n) => n || t) : bad('場所の名前を書いてモ〜〜', '#pl'); },
-      trip(v, e) { const x = find(e.dataset.i), f = M.sh.k, said = () => `${f === 'from' ? '行き' : '帰り'}を変えた`; if (!x) return hide(); if (v) return place(x, { f, k: v }, said); const t = $('#pl').value.trim(); t ? place(x, { f, text: t }, said) : bad('場所の名前を書いてモ〜〜', '#pl'); },
-      opt(v, e) { const s = M.sh, x = find(e.dataset.i); if (x && s.body) place(x, { ...s.body, i: v }, s.said); },
+      place(v, e) {
+        const x = find(e.dataset.i);
+        if (!x || !M.sh) return;
+        const f = M.sh.n === 'trip' ? M.sh.k : undefined;
+        const text = $('#pl')?.value.trim();
+        if (v || text) return place(x, v ? { f, k: v } : { f, text });
+        bad('場所の名前を書いてモ〜〜', '#pl');
+      },
+      trip(v, e) { return A.place(v, e); },
+      opt(v, e) {
+        const x = find(e.dataset.i), j = jobs().find(p => p.id === x?.id);
+        if (!x || !j) return;
+        if (v === 'retry' && j.body.text && $('#pl').value.trim() !== j.body.text) return A.place('', e);
+        return place(x, v === 'retry' ? j.body : { ...j.body, i: v });
+      },
       notices() {
         M.notices.forEach(x => M.readNotices.add(x.id));
         Net.write('readNotices', [...M.readNotices]);
@@ -532,7 +629,7 @@ window.AppActions = (() => {
     };
 
     const wipe = () => { again = null; redo = null; };
-    return { A, settle, stopCode, wipe, lock: () => lock, redo: () => redo, setRedo: (v) => { redo = v; } };
+    return { A, checkPlaces, settle, stopCode, wipe, lock: () => lock, redo: () => redo, setRedo: (v) => { redo = v; } };
   };
   return { create };
 })();
