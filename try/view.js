@@ -298,13 +298,14 @@ window.View = (() => {
     if (!rows.length) return '';
     return `<div class="countdowns${rows.length > 3 ? ' scroll' : ''}" role="group" aria-label="残り日数">${rows.map(x => {
       const n = diff(x.date);
-      return `<button data-a="countdown" data-v="${E(x.id)}" aria-label="${E(x.name)}、${n ? 'あと' + n + '日' : '今日'}" class="${!n ? 'now' : n >= 10000 ? 'far' : n >= 1000 ? 'long' : ''}"><span>${E(x.name)}</span><strong>${n ? n + '<small>日</small>' : '今日'}</strong></button>`;
+      const tone = n <= 2 ? 'red' : n <= 7 ? 'orange' : n <= 14 ? 'yellow' : 'green';
+      return `<button data-a="countdown" data-tone="${tone}" data-v="${E(x.id)}" aria-label="${E(x.name)}、${n ? 'あと' + n + '日' : '今日'}" class="${!n ? 'now' : n >= 10000 ? 'far' : n >= 1000 ? 'long' : ''}"><span>${E(x.name)}</span><strong>${n ? n + '<small>日</small>' : '今日'}</strong></button>`;
     }).join('')}</div>`;
   };
   const V = {
     メモ() {
-      const isArch = M.memoView === 'アーカイブ', blank = M.loading && !M.at, a = G[isArch ? 'アーカイブ' : 'メモ'](), n = cnt(a), selecting = !!M.memoSel;
-      const head = top(isArch ? 'アーカイブ' : `Inbox${blank ? '' : `<span class="tidy-tot" aria-label="${n}件">${n}</span>`}`, '', '');
+      const isArch = M.memoView === 'アーカイブ', blank = M.loading && !M.at, a = G[isArch ? 'アーカイブ' : 'メモ'](), selecting = !!M.memoSel;
+      const head = top(isArch ? 'アーカイブ' : 'Inbox', '', '');
       if (blank) return head + '<div class="card"><div class="sk" style="width:62%"></div><div class="sk" style="width:44%"></div><div class="sk" style="width:55%"></div></div>';
       if (!a.length) return head + `<div id="res"></div><div id="ls">${none(isArch ? 'アーカイブはないモ〜〜' : 'Inboxは空だモ〜〜', 'rest')}</div>`;
       const memoDayH = (d) => ({ 0: '今日', '-1': '昨日' }[diff(d)] ?? mdH(d));
@@ -466,7 +467,7 @@ window.View = (() => {
   const subject = (text, unread) => `<span class="subject${unread ? ' unread' : ''}">${unread ? '<span class="sr">未読 </span>' : ''}${E(text)}</span>`;
   const S = {
     mailbox: () => ['メール', !letters().length ? '<p class="mail-empty">未完了のメールはありません</p>' : `<ul class="letters">${letters().map(x => {
-      const href = /^https:\/\/[^/\s]+/i.test(x.url || '') ? `href="${E(x.url)}"` : 'aria-disabled="true"';
+      const href = /^(?:https:\/\/[^/\s]+|googlegmail:)/i.test(x.url || '') ? `href="${E(x.url)}"` : 'aria-disabled="true"';
       return `<li class="row"><button class="chk" data-a="mailDone" data-v="${E(x.id)}" aria-label="${E(x.t)}を完了"><i></i></button><a class="b" ${href} data-read="${E(x.id)}">${subject(x.t, !x.read && !M.readMail.has(x.id))}<small>${E(x.sender || '')}</small></a></li>`;
     }).join('')}</ul>`],
     countdown() {
@@ -553,7 +554,7 @@ ${trip && !unresolved ? `<ul class="card" style="margin-top:20px">${[['行き', 
     notices: () => ['お知らせ', `<ul class="card">${M.sh.notices.map((x, index) => {
       const kind = x.kind || x.id;
       const icon = kind === 'mail' ? 'mail' : kind === 'connection' ? 'disconnect' : 'bell';
-      return `<li class="row p"><a class="b" href="${E(x.url)}" data-read="${index}"><span>${ic(icon)}${subject(x.title, !M.readNotices.has(x.id))}</span>${ic('out')}</a></li>`;
+      return `<li class="row p"><a class="b" href="${E(x.url)}" data-read="${index}"><span>${ic(icon)}${subject(x.title, !M.readNotices.has(x.id))}</span></a></li>`;
     }).join('')}</ul>`],
     more: () => ['そのほか', `<ul class="card">${link('Google タスクを開く', '', 'gt', '')}${M.app ? '' : link('ホーム画面に置く', '', 'sheet', 'home')}${link('使い方', '', 'sheet', 'help')}${M.app ? link('このアプリの接続を切る', '', 'sheet', 'unpair', 'red') : ''}</ul>`],
     home() {

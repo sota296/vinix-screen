@@ -555,8 +555,9 @@
     if (e.type === 'pointercancel' || Math.hypot(e.clientX - press.x, e.clientY - press.y) > 10) press.moved = true;
   };
   for (const type of ['pointermove', 'pointerup', 'pointercancel']) document.addEventListener(type, trackPress, true);
-  const hasDraft = () => [...$('#sheet').querySelectorAll('input:not([type]),input[type=text],textarea')].some((el) => {
+  const hasDraft = () => [...$('#sheet').querySelectorAll('input:not([type]),input[type=text],textarea,#cdDate')].some((el) => {
     if (el.closest?.('[hidden]')) return false;
+    if (el.id === 'cdName' || el.id === 'cdDate') return M.sh.countdown ? el.value !== el.defaultValue : !!el.value;
     if (el.id === 'pl') return el.value !== el.defaultValue || !!M.drafts['place' + M.sh.i];
     if (el.id === 'tn') return el.value !== M.sh.ed0.t;
     if (['who', 'what', 'amt'].includes(el.id) && M.sh.n === 'pay') return !$('#sheet [data-a=pay]').disabled;
