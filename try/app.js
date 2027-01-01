@@ -215,7 +215,7 @@
     }
     if (M.tab === 'リスト' && !M.list && (t || !tells().some((q) => q.n === M.ti) || tells().at(-1).n === M.ti)) pick(t);
     const v = $('#view'), y = v.scrollTop, ae = document.activeElement, fk = v.contains(ae) && ae.dataset.a && `[data-a="${ae.dataset.a}"][data-v="${CSS.escape(ae.dataset.v || '')}"]`, o = $('details')?.open, typing = ae?.id === 'q';
-    const html = V[M.tab](); if (html !== shown || t) { const left = $('.countdowns')?.scrollLeft; v.innerHTML = shown = html; if (!t && left && $('.countdowns')) $('.countdowns').scrollLeft = left; reel(); if (M.finishing?.size) Fx.completed?.(v, M.finishing); } if (o && $('details')) $('details').open = true; v.scrollTop = t ? (M.tab === 'メモ' ? v.scrollHeight : 0) : y;
+    const html = V[M.tab](); if (html !== shown || t) { v.innerHTML = shown = html; reel(); if (M.finishing?.size) Fx.completed?.(v, M.finishing); } if (o && $('details')) $('details').open = true; v.scrollTop = t ? (M.tab === 'メモ' ? v.scrollHeight : 0) : y;
     if (!t && ($('#q') || (M.tab === 'メモ' && M.memoSel))) { if ($('#q') && qv) $('#q').value = qv; syncFlt(); if (qv || View.fltActive()) search(); if (typing && $('#q')) $('#q').focus({ preventScroll: true }); }
     if (fk) v.querySelector(fk)?.focus({ preventScroll: true });
     sawBacks();
@@ -443,7 +443,18 @@
     if (n === 'add' && !quiet) { const f = field(); if (payInput(f)) preLift(f); f?.focus({ preventScroll: true }); } keepUi();
   };
   /** 知らせの［場所を決める］から来たとき、その予定の画面を開く。none：予定を読み終えても見つからないときに言うこと */
-  const toPlace = async (none) => { const g = goal.place; if (!g || g.done) return; const x = await Net.marked(M.evs, g.e); if (g.done || (!x && !none)) return; g.done = 1; if (!x) return toast(none, '', 12000); if (M.sh) return; hush(); open(g.f ? `trip:${g.f}:${x.id}` : 'place', x.id); if (g.same && M.sh) { M.sh.same = 1; drawSheet(1); } };
+  const toPlace = async (none) => {
+    const g = goal.place;
+    if (!g || g.done) return;
+    if (ready) await ready;
+    const x = await Net.marked(M.evs, g.e);
+    if (g.done || (!x && !none)) return;
+    g.done = 1;
+    if (!x) return toast(none, '', 12000);
+    if (M.sh) return;
+    hush(); open(g.f ? `trip:${g.f}:${x.id}` : 'place', x.id);
+    if (g.same && M.sh) { M.sh.same = 1; drawSheet(1); }
+  };
   const hide = (e) => { ops.stopCode(); const got = M.sh?.got?.length, sd = $('#shade'); if (got && e !== false) said(); M.sh = null; if ($('#sheet').contains(document.activeElement)) document.activeElement.blur?.(); resetKb(); sd.classList.add('bye'); clearTimeout(bye); bye = setTimeout(() => { sd.hidden = true; $('#sheet').innerHTML = ''; }, 210); keepUi(); syncInert(); if (later) { later = false; redraw(); } if (back?.isConnected) back.focus?.({ preventScroll: true }); };
   /** いま書く欄 */
   const field = () => $(M.sh.w === 'pay' ? '#who' : '#ad');
@@ -777,13 +788,19 @@ const writing = () => /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName) 
     Object.assign(M, { tab, span: u0.span, tidy: TIDY.includes(u0.tidy) ? u0.tidy : TIDY[0], mode: u0.mode, list: u0.list });
     if (M.list && !M.lists.some((l) => l.i === M.list)) M.list = null;
   } else if (goal.tidy) { M.tab = '今日'; startTidy = true; } else if (goal.tab) M.tab = goal.tab;
-  draw(1); if (startTidy) openTidySheet(); if (!u0 && goal.add) open('add'); if (goal.guide) { Guide.go(goal.guide); open('help'); } if (goal.place) { toast({ i: 'pin', a: '場所の画面を開いています' }, '', 60000); toPlace(); }
+  draw(1); if (startTidy) openTidySheet(); if (!u0 && goal.add) open('add'); if (goal.guide) { Guide.go(goal.guide); open('help'); }
   if (u0?.sh) open(u0.sh, '', '', 1); else if (!u0) Fx.stagger(document.querySelectorAll('#view .row'));
   /* LINE からの最初の1回は、LINE が正しいアドレスで開き直す。それをすぐ済ませる（あとに回すと、使っている途中で画面が戻る）。 */
   const first = !M.app && !window.VINIX.base && new URLSearchParams(location.search).has('liff.state') ? Net.line().catch(() => {}) : null;
+  // 開き直し前に保存済みの予定を開かない。LINE が応答しない時も出迎えと同じ2秒で進む。
+  const ready = goal.place && first ? Promise.race([first, new Promise(resolve => setTimeout(resolve, 2000))]) : first;
+  if (goal.place) {
+    toast({ i: 'pin', a: '場所の画面を開いています' }, '', 60000);
+    toPlace();
+  }
   Stats.greet(u0, goal, first);
   Net.start({ result, idle, stuck }).then(async () => {
-    await first;
+    await ready;
     if (Net.size()) { want = true; Net.flush(); } else await load();
     if (goal.guide) Guide.load(reguide); if (!M.app && !window.VINIX.base) Net.line().catch(() => {});
   }).catch(() => { M.loading = false; ops.checkPlaces(false); stuck('door'); });

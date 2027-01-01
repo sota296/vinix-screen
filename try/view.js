@@ -296,7 +296,7 @@ window.View = (() => {
   const countdownTiles = () => {
     const rows = M.countdowns.filter(x => x.date >= M.T).sort((a, b) => a.date.localeCompare(b.date));
     if (!rows.length) return '';
-    return `<div class="countdowns${rows.length > 3 ? ' scroll' : ''}" role="group" aria-label="残り日数">${rows.map(x => {
+    return `<div class="countdowns" role="group" aria-label="残り日数">${rows.map(x => {
       const n = diff(x.date);
       const tone = n <= 2 ? 'red' : n <= 7 ? 'orange' : n <= 14 ? 'yellow' : 'green';
       return `<button data-a="countdown" data-tone="${tone}" data-v="${E(x.id)}" aria-label="${E(x.name)}、${n ? 'あと' + n + '日' : '今日'}" class="${!n ? 'now' : n >= 10000 ? 'far' : n >= 1000 ? 'long' : ''}"><span>${E(x.name)}</span><strong>${n ? n + '<small>日</small>' : '今日'}</strong></button>`;
