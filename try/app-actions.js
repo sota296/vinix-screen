@@ -293,10 +293,23 @@ window.AppActions = (() => {
       const s = M.sh, typing = /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName), from = s.w === 'pay'; s.w = v; const to = v === 'pay', a = $(to ? '#fp' : '#fa'), b = $(to ? '#fa' : '#fp');
       a.hidden = false; if (typing) field().focus({ preventScroll: true }); b.hidden = true; if (from !== to) Fx.page(a, to ? 1 : -1); bad(''); words(); keepUi();
     };
+    const resetAdd = (s) => {
+      s.fix = null; s.raw = false; s.pick = s.dl = '';
+      s.autoToday = s.todayPlus && !s.todayOff && s.w === 'my';
+      s.plan = s.autoToday ? M.T : '';
+      if (s.todayOff && s.w === 'my') s.w = 'inbox';
+    };
+    const selectPlan = (s, plan) => {
+      if (s.todayPlus && !s.fix && !plan && s.plan === M.T) s.todayOff = true;
+      s.autoToday = false;
+      s.plan = plan;
+      if (plan) s.w = 'my';
+      else if (s.todayOff && !s.dl) s.w = 'inbox';
+    };
     /** 1件入ったあと：上に積んで、続けて書けるようにする。履歴には1件ずつ残し、続けて入れた分（同じ g）は、まとめても戻せる。 */
     const entered = (id, form0) => {
       const s = M.sh, h = M.hist[0]; s.at = performance.now(); Fx.sent($(s.w === 'pay' ? '#fp .send svg' : '#fa .send svg')); h.run = 'add'; h.g = s.g = s.g || uid(); h.form = s.fix ? null : form0;
-      if (!s.fix) s.got.push(id); const li = s.got.indexOf(id); s.fix = null; s.raw = false; s.pick = s.dl = s.plan = '';
+      if (!s.fix) s.got.push(id); const li = s.got.indexOf(id); resetAdd(s);
       if (s.w === 'pay') { fill({ dir: '', who: '', what: '', put: '' }); keep('pay'); } else { $('#ad').value = ''; keep('add'); } snap();
       $('#got').innerHTML = gotRows(); const e = $('#got').children[li]; $('#got').scrollTop = e.offsetTop - 40; Fx.got(e); bad(''); words(); if (document.activeElement !== field()) field().focus({ preventScroll: true });
     };
@@ -425,7 +438,7 @@ window.AppActions = (() => {
         snap(); draw();
         toast({ i: 'pin', a: next ? '固定した' : '固定を外した', t: x.t }, '', 2500);
       },
-      guide(v) { Guide.go(v); drawSheet(); }, sheet(v, e) { if (v === 'help') { Guide.go(''); Guide.load(reguide); } open(e.id === 'add' && M.tab === '精算' ? 'pay' : v, e.dataset.i, e.dataset.w); if (M.sh && e.dataset.y) M.sh.y = 1; }, hide, undo,
+      guide(v) { Guide.go(v); drawSheet(); }, sheet(v, e) { if (v === 'help') { Guide.go(''); Guide.load(reguide); } open(e.id === 'add' && M.tab === '精算' ? 'pay' : v, e.dataset.i, e.dataset.w, false, e.id === 'add'); if (M.sh && e.dataset.y) M.sh.y = 1; }, hide, undo,
       lap() { const q = new Set(G[M.tidy]().map((x) => x.id)); M.skip = M.skip.filter((i) => !q.has(i)); M.front = null; M.peek = null; draw(); Fx.back('right'); },
       retry() { const h = redo; redo = null; if (!h) return; const c = h.c.filter(([id]) => find(id)); if (!c.length) return; op({ i: 'up', a: 'もう一度、保存', t: nm(c.map((q) => q[0])) }, c.map((q) => q[0]), () => c.forEach(([id, to]) => { const x = find(id); if (to.deleted) { M.items = M.items.filter((y) => y !== x); return; } if ('list' in to) x.where = to.list; if (to.title) x.t = to.title; if ('due' in to) { to.due ? x.plan = to.due : delete x.plan; } if ('deadline' in to) { to.deadline ? x.due = to.deadline : delete x.due; } if ('done' in to) { to.done ? x.done = hm(Date.now()) : delete x.done; } if ('what' in to) x.what = to.what; })); },
       done(v) {
@@ -540,22 +553,53 @@ window.AppActions = (() => {
       redo: redoIt,
       mon(v) { const o = $('#sheet .ms [aria-pressed=true]')?.dataset.v || v; M.sh.mon = v; if (M.sh.n === 'add') words(); else { const e = $('#sheet .ms'), x = e.scrollLeft; drawSheet(1); $('#sheet .ms').scrollLeft = x; Fx.mons(); } if (o !== v) { Fx.page($('#sheet .dg'), v > o ? 3 : -3); Fx.buzz(6); } },
       /** 直していたものを消したとき、書く欄を空に戻す */
-      clr() { const s = M.sh; s.fix = null; s.raw = false; s.pick = s.plan = s.dl = ''; if (s.w === 'pay') { fill({ dir: '', who: '', what: '', put: '' }); keep('pay'); } else { $('#ad').value = ''; keep('add'); } bad(''); words(); field().focus({ preventScroll: true }); },
+      clr() { const s = M.sh; resetAdd(s); if (s.w === 'pay') { fill({ dir: '', who: '', what: '', put: '' }); keep('pay'); } else { $('#ad').value = ''; keep('add'); } bad(''); words(); field().focus({ preventScroll: true }); },
       /** この画面で入れたものを、入れなかったことにする */
       rm(v) { const s = M.sh, k = M.hist.findIndex((h) => h.b.some((q) => q[0] === v && !q[1])); if (k < 0 || stopped()) return; M.redo = null; roll(chain(k)); s.got = s.got.filter((i) => i !== v); if (s.fix === v) A.clr(); $('#got').innerHTML = gotRows(); draw(); words(); Fx.buzz(8); },
       regot(v) {
         const x = find(v), s = M.sh; if (!x) return; s.pick = '';
-        if (s.fix === v) { s.fix = null; s.dl = s.plan = ''; $('#ad').value = ''; if (s.w === 'pay') fill({ dir: '', who: '', what: '', put: '' }); return words(); }
-        s.fix = v; if (x.where === 'pay') fill({ dir: x.dir, who: x.who, what: x.what || '', put: x.put ?? (x.amt == null ? '' : String(x.amt)) }); else { Object.assign(s, { plan: x.plan || '', dl: x.due || '', raw: true }); $('#ad').value = x.t; }
+        if (s.fix === v) { resetAdd(s); $('#ad').value = ''; if (s.w === 'pay') fill({ dir: '', who: '', what: '', put: '' }); return words(); }
+        s.autoToday = false; s.fix = v; if (x.where === 'pay') fill({ dir: x.dir, who: x.who, what: x.what || '', put: x.put ?? (x.amt == null ? '' : String(x.amt)) }); else { Object.assign(s, { plan: x.plan || '', dl: x.due || '', raw: true }); $('#ad').value = x.t; }
         show(x.where);
       },
-      where(v) { const s = M.sh; s.pick = ''; if (s.fix && (v === 'pay') !== (s.w === 'pay')) { s.fix = null; $('#ad').value = ''; fill({ dir: '', who: '', what: '', put: '' }); s.plan = s.dl = ''; } if (v === 'list') v = kindOf(s.w) === 'list' ? s.w : s.last || View.memo() || M.lists[0].i; if (kindOf(v) === 'list') s.last = v; if (!['my', 'pay'].includes(v)) s.dl = s.plan = ''; show(v); addKeep(); },
+      where(v) {
+        const s = M.sh; s.pick = '';
+        if (s.fix && (v === 'pay') !== (s.w === 'pay')) { s.fix = null; $('#ad').value = ''; fill({ dir: '', who: '', what: '', put: '' }); s.plan = s.dl = ''; }
+        if (v === 'list') v = kindOf(s.w) === 'list' ? s.w : s.last || View.memo() || M.lists[0].i;
+        if (kindOf(v) === 'list') s.last = v;
+        if (!['my', 'pay'].includes(v)) {
+          s.dl = '';
+          const manualToday = s.todayPlus && !s.autoToday && s.plan === M.T;
+          if (!manualToday || v === 'inbox') s.plan = '';
+          s.autoToday = false;
+          if (s.todayPlus && v === 'inbox' && !s.fix) s.todayOff = true;
+        }
+        show(v); addKeep();
+      },
       /* 日を選んだものはタスクになる。もう一度押すと、日付なしに戻る。 */
-      aplan(v) { const s = M.sh; if (line().day) s.raw = true; const on = s.w === 'my' && s.plan === v; s.w = 'my'; s.plan = on ? '' : v; bad(''); addKeep(); words(); },
+      aplan(v) { const s = M.sh; if (line().day) s.raw = true; const on = s.w === 'my' && s.plan === v; s.w = 'my'; selectPlan(s, on ? '' : v); bad(''); addKeep(); words(); },
       pick(v) { const s = M.sh; s.pick = v; s.mon = ''; s.tmp = (v === 'dl' ? s.dl : line().day ? line().plan : s.plan) || ''; words(); },
       side(v) { M.sh.side = v; M.sh.mon = ''; drawSheet(1); Fx.mons(); }, fix() { const s = M.sh; setDays(s.i, s.v, s.v0, s.y); },
       day(v) { const s = M.sh; if (v && v < M.T) return bad('今日より前の日は選べないモ〜〜'); s.mon ||= $('#sheet .ms [aria-pressed=true]')?.dataset.v; s.v[s.side] = v; const x = $('#sheet .ms').scrollLeft; drawSheet(1); $('#sheet .ms').scrollLeft = x; Fx.pop($('#sheet .dg [aria-pressed=true]')); },
-      strip(v) { const s = M.sh, k = s.pick; if (v && v !== 'ok') { s.mon ||= $('#cal .ms [aria-pressed=true]')?.dataset.v; s.tmp = v === 'none' ? '' : v; words(); return Fx.pop($('#cal .dg [aria-pressed=true]')); } s.pick = ''; if (v) { if (line().day && k === 'plan') s.raw = true; s[k] = s.tmp; if (s[k]) s.w = 'my'; } bad(''); addKeep(); words(); },
+      strip(v) {
+        const s = M.sh, k = s.pick;
+        if (v && v !== 'ok') { s.mon ||= $('#cal .ms [aria-pressed=true]')?.dataset.v; s.tmp = v === 'none' ? '' : v; words(); return Fx.pop($('#cal .dg [aria-pressed=true]')); }
+        s.pick = '';
+        if (v) {
+          if (k === 'plan') {
+            if (line().day) s.raw = true;
+            selectPlan(s, s.tmp);
+          } else {
+            s.dl = s.tmp;
+            if (s.dl) {
+              if (s.autoToday) s.plan = '';
+              s.autoToday = false;
+              s.w = 'my';
+            }
+          }
+        }
+        bad(''); addKeep(); words();
+      },
       add() {
         const s = M.sh; if (performance.now() - (s.at || -999) < 500 && !(s.w === 'pay' ? $('#who').value + $('#what').value + $('#amt').value : $('#ad').value).trim()) return; // ↑の二度押しで閉じない
         if (s.w === 'pay') return A.pay('', $('#fp .send'));

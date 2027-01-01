@@ -440,7 +440,7 @@
     if (stay) s.scrollTop = y;
     else { s.style.transform = ''; s.style.animation = 'none'; s.offsetWidth; s.style.animation = ''; s.scrollTop = 0; $('#sht').focus({ preventScroll: true }); }
   }, reguide = () => { if (M.sh?.n === 'help') drawSheet(1); };
-  const open = (n, i, w, quiet) => {
+  const open = (n, i, w, quiet, plus = false) => {
     let k; if (n.startsWith('trip:')) { [, k] = n.split(':'); i = n.slice(6 + k.length); n = 'trip'; }
     const x = i ? find(i.split(',')[0]) : undefined;
     if (i && !x) return draw();
@@ -452,6 +452,11 @@
     if (n === 'countdown') w = '';
     const d = M.drafts.add, ok = (v) => v === 'inbox' || v === 'my' || M.lists.some((l) => l.i === v), openL = M.tab === 'リスト' && !M.list && M.openLists?.size === 1 ? [...M.openLists][0] : '', memoAdd = n === 'add' && !w && M.tab === 'メモ';
     M.sh = { n, i, k, text: d?.t || '', w: memoAdd ? 'inbox' : w || (M.tab === 'リスト' && (M.list || openL)) || (ok(d?.w) ? d.w : 'inbox'), plan: memoAdd ? '' : d?.plan >= M.T ? d.plan : '', dl: memoAdd ? '' : d?.dl >= M.T ? d.dl : '', got: [], fix: null, pick: '', open: -1, f: x ? { ...x } : { dir: '', who: '', what: '', put: '', ...M.drafts.pay } };
+    if (plus && n === 'add' && !w && M.tab === '今日') {
+      M.sh.todayPlus = true;
+      if (!d) Object.assign(M.sh, { w: 'my', plan: M.T, autoToday: true });
+      else M.sh.autoToday = d.autoToday && M.sh.plan === M.T;
+    }
     if (n === 'countdown') M.sh.countdown = countdown || null;
     if (n === 'notices') M.sh.notices = M.notices; // 読み直しで行き先が入れ替わらないようにする
     if (n === 'task' && x) { M.sh.ed0 = View.taskInit(x); M.sh.ed = { ...M.sh.ed0 }; M.sh.cal = ''; }
@@ -481,7 +486,7 @@
   const lot = (g) => [...new Set(M.hist.filter((x) => x.g === g).map((x) => x.n.t))].join('、'), many = (g) => new Set(M.hist.filter((x) => x.g === g).flatMap((x) => x.b.map((q) => q[0]))).size;
   /** 追加を閉じたとき：まとめて知らせて、まとめて戻せる */
   const said = () => { Fx.check(); const h = M.hist[0]; if (h?.run === 'add') { const n = many(h.g); toast(n > 1 ? { i: 'plus', a: `${n}件を追加`, t: lot(h.g) } : h.n, n > 1 ? ALL : UN); } };
-  const addKeep = () => { if (M.sh.fix) return; const t = $('#ad').value; keep('add', t ? { t, w: M.sh.w === 'pay' ? 'inbox' : M.sh.w, plan: M.sh.plan, dl: M.sh.dl } : null); };
+  const addKeep = () => { if (M.sh.fix) return; const t = $('#ad').value; keep('add', t ? { t, w: M.sh.w === 'pay' ? 'inbox' : M.sh.w, plan: M.sh.plan, dl: M.sh.dl, autoToday: M.sh.autoToday } : null); };
   /* 「今日 牛乳を買う」「明日 …」：先頭の言葉と空白を、やる日として読む。札を押すと、書いたとおりの文字に戻る。 */
   const DAY = /^(今日|明日)[ \u3000\t]+(\S.*)$/;
   const line = () => { const s = $('#ad').value.trim().replace(/\s*\n\s*/g, ' '), m = !M.sh.raw && DAY.exec(s); return m ? { t: m[2], day: m[1], plan: m[1] === '今日' ? M.T : day(1) } : { t: s }; };
