@@ -1,6 +1,6 @@
 /*
  * 1枚画面の通信（SPEC-006）。本人確認、保存待ちの列、つながらないときの再送。
- * 保存は「前はこう、次はこう」の形で送るので、同じものを2回送っても二重にはならない。
+ * 追加・精算は入口の記録が残っている間、同じ操作番号で重複を防ぐ。
  */
 window.Net = (() => {
   const C = window.VINIX, WAIT = [2000, 5000, 15000, 30000], BATCH = 10;
@@ -50,13 +50,19 @@ window.Net = (() => {
     throw new Error('door');
   }
 
+  const rejected = (why) => Object.assign(new Error(why), { answered: true });
+
   async function post(body, ms = 60000) {
     if (!door) throw new Error('door');
     const text = JSON.stringify(body), stop = new AbortController(), t = setTimeout(() => stop.abort(), ms);
     try {
       const res = await fetch(door, { method: 'POST', body: text, headers: { 'Content-Type': 'text/plain' }, signal: stop.signal, keepalive: text.length < 60000, credentials: 'omit' });
       if (!res.ok) throw new Error('http');
-      return await res.json();
+      try { return await res.json(); }
+      catch (e) {
+        if (e.name === 'SyntaxError' && !stop.signal.aborted) throw rejected('error');
+        throw e;
+      }
     } finally { clearTimeout(t); }
   }
 
@@ -118,7 +124,8 @@ window.Net = (() => {
     logging = { g: g0, p };
     return p;
   }
-  const auth = () => (isApp() ? resume() : login());
+  // 本人確認への返事は保存操作の失敗に数えない。
+  const auth = () => (isApp() ? resume() : login()).catch(e => { throw new Error(e.message); });
 
   /** アプリ型：8桁の数字で端末をつなぐ。 */
   async function pair(code) {
@@ -177,7 +184,10 @@ window.Net = (() => {
         r = body.op === 'load' ? l : await post({ ...body, s: session });
         if (gen !== g0) throw new Error('stale');
       }
-      if (!r || r.ok !== true) throw new Error((r && r.e) || 'error');
+      if (r?.ok !== true) {
+        if (['busy', 'auth', 'stopped'].includes(r?.e)) throw new Error(r.e);
+        throw rejected(r?.e === 'bad' ? 'bad' : 'error');
+      }
       return r;
     } catch (e) {
       if (gen !== g0) throw new Error('stale');
@@ -189,34 +199,52 @@ window.Net = (() => {
   const listId = (w) => lists[w] || w;
   const real = (o) => ('list' in o ? { ...o, list: listId(o.list) } : o);
 
-  /** 列の先頭から、一度に送れるだけ。同じものへの2つめの変更は、前の答えを待つ。 */
-  function head() {
-    const k0 = queue[0].k;
-    if (k0 !== 'change' && k0 !== 'pin' && k0 !== 'archive') return queue.slice(0, 1);
-    const out = [], ids = new Set();
+  // 保留も同じ列に残す。書き換えは1回で済み、送信中に再送を押しても元の順が残る。
+  const idsOf = q => q.ids || (q.id ? [q.id] : []);
+  const held = () => queue.reduce((n, q) => n + Number(!!q.held), 0);
+  const grouped = q => ['change', 'pin', 'archive'].includes(q.k);
+  function holdDependents(lost = new Set()) {
+    // 固定とアーカイブはそれぞれ同じ行の同じ種類だけ順番を守る。
+    const pins = new Set(), archives = new Set();
     for (const q of queue) {
-      if (q.k !== k0 || ids.has(q.id) || out.length >= BATCH) break;
+      const flags = q.k === 'pin' ? pins : q.k === 'archive' ? archives : null;
+      if (q.held || flags?.has(q.id) || lost.has(q.id) || lost.has(q.to?.list) || (q.k === 'add' && lost.has(q.to))) {
+        q.held = true;
+        if (flags) { flags.add(q.id); continue; }
+        if (q.temp) lost.add(q.temp);
+        for (const id of idsOf(q)) lost.add(id);
+      }
+    }
+  }
+
+  if (held()) holdDependents();
+
+  function head(waiting) {
+    const first = waiting[0];
+    if (!grouped(first) || first.single) return [first];
+    const out = [], ids = new Set();
+    for (const q of waiting) {
+      if (q.k !== first.k || q.single || !ref[q.id] || ids.has(q.id) || out.length >= BATCH) break;
       ids.add(q.id); out.push(q);
     }
     return out;
   }
 
+  const rows = (r, count) => {
+    if (!Array.isArray(r) || r.length !== count) throw rejected('error');
+    return r;
+  };
   async function send(part, g0) {
     const q = part[0];
-    if (q.k === 'change') {
-      const known = part.filter((p) => ref[p.id]);
-      const r = known.length ? (await ask({ op: 'change', items: known.map((p) => ({ i: ref[p.id].i, l: ref[p.id].l, from: real(p.from), to: real(p.to), ...(p.y ? { y: 1 } : {}) })) })).r : [];
-      return part.map((p) => { const n = known.indexOf(p); return { q: p, id: p.id, r: n < 0 ? { s: 'gone', n: null } : r[n] }; });
-    }
-    if (q.k === 'pin') {
-      const known = part.filter((p) => ref[p.id]);
-      const r = known.length ? (await ask({ op: 'pin', items: known.map((p) => ({ i: ref[p.id].i, pin: !!p.pin })) })).r : [];
-      return part.map((p) => { const n = known.indexOf(p); return { q: p, id: p.id, r: n < 0 ? { s: 'gone', n: null } : r[n] }; });
-    }
-    if (q.k === 'archive') {
-      const known = part.filter((p) => ref[p.id]);
-      const r = known.length ? (await ask({ op: 'archive', items: known.map((p) => ({ i: ref[p.id].i, archive: !!p.archive })) })).r : [];
-      return part.map((p) => { const n = known.indexOf(p); return { q: p, id: p.id, r: n < 0 ? { s: 'gone', n: null } : r[n] }; });
+    if (grouped(q)) {
+      const items = part.map(p => {
+        const { i, l } = ref[p.id];
+        return p.k === 'change' ? { i, l, from: real(p.from), to: real(p.to), ...(p.y ? { y: 1 } : {}) }
+          : { i, [p.k]: !!p[p.k] };
+      });
+      const reply = await ask({ op: q.k, items });
+      const r = rows(reply.r, part.length);
+      return part.map((p, n) => ({ q: p, id: p.id, r: r[n] }));
     }
     if (q.k === 'countdown') {
       const { id, rev, from, value } = q;
@@ -226,41 +254,72 @@ window.Net = (() => {
     if (q.k === 'mklist') {
       const r = await ask({ op: 'mklist', name: q.name });
       if (gen !== g0) throw new Error('stale');
+      if (r.list ? !r.list.i || !r.list.n : !r.problem) throw rejected('error');
       if (r.list) { lists[q.temp] = r.list.i; write('newLists', lists); }
       return [{ q, list: r.list, problem: r.problem, r: { s: r.list ? 'ok' : 'refused' } }];
     }
     const body = q.k === 'add' ? { op: 'add', id: q.op, to: listId(q.to), due: q.due || undefined, titles: q.titles } : { op: 'pay', id: q.op, title: q.title, what: q.what };
-    const r = (await ask(body)).r;
+    const r = rows((await ask(body)).r, q.ids.length);
     return q.ids.map((id, n) => ({ q, id, r: r[n] }));
   }
 
+  const statuses = new Set(['ok', 'same', 'conflict', 'gone', 'refused', 'failed', 'partial', 'unknown', 'invalid', 'full', 'unsupported']);
+  function validate(out) {
+    for (const { q, r } of out) {
+      if (['busy', 'auth', 'stopped'].includes(r?.s)) throw new Error(r.s);
+      if (!statuses.has(r?.s) || (r.n && (!r.n.i || !r.n.l))) throw rejected('error');
+      const needsRow = q.k === 'add' || q.k === 'pay' || (q.k === 'change' && !q.to.deleted);
+      if (needsRow && ['ok', 'same'].includes(r.s) && !r.n) throw rejected('error');
+      if (q.k === 'countdown' && r.row === undefined) throw rejected('error');
+    }
+  }
+
   async function flush() {
-    if (sending === gen || !queue.length || !door) return;
+    if (sending === gen || !queue.some(q => !q.held) || !door) return;
     const g0 = gen;
     sending = g0; clearTimeout(timer);
     try {
-      while (queue.length) {
-        if (gen !== g0) return;
-        const part = head(), out = await send(part, g0);
-        if (gen !== g0) return;
+      while (gen === g0) {
+        const waiting = queue.filter(q => !q.held);
+        if (!waiting.length) { on.idle(); return; }
+        const first = waiting[0];
+        if (grouped(first) && !ref[first.id]) {
+          // 宛先不明はサーバーからの gone ではない。
+          first.held = true; holdDependents(); saveQ(); on.changed?.(); continue;
+        }
+        const part = head(waiting);
+        let out;
+        try {
+          out = await send(part, g0);
+          if (gen !== g0) return;
+          validate(out);
+        } catch (e) {
+          if (gen !== g0 || e.message === 'stale') return;
+          if (e.answered) {
+            part.forEach(q => { q.single = true; });
+            if (part.length > 1) { saveQ(); continue; }
+            first.failures = (first.failures || 0) + 1;
+            if (first.failures >= 3) {
+              first.held = true; holdDependents(); saveQ(); tries = 0; on.changed?.(); continue;
+            }
+            saveQ();
+          } else on.stuck(e.message);
+          if (!(isApp() && e.message === 'auth')) timer = setTimeout(flush, WAIT[Math.min(tries++, WAIT.length - 1)]);
+          return;
+        }
         tries = 0;
-        out.forEach((o) => { if (o.id && o.r.n) ref[o.id] = { i: o.r.n.i, l: o.r.n.l }; });
-        queue = queue.slice(part.length);
-        /* うまくいかなかったものは、その続きの変更も送らない（前提が違うため）。固定(pin)・アーカイブ(archive)の失敗は他の操作を止めない */
+        for (const { id, r } of out) {
+          if (!id || !r.n) continue;
+          // 読み込みが先に実番号を登録した場合も、次回からは元の端末番号を使う。
+          ref[id] = { i: r.n.i, l: r.n.l };
+          if (id !== r.n.i && ref[r.n.i]?.i === r.n.i && !queue.some(q => q.id === r.n.i)) delete ref[r.n.i];
+        }
+        queue = queue.filter(q => !part.includes(q));
         const lost = new Set(out.filter((o) => o.q.k !== 'pin' && o.q.k !== 'archive' && !['ok', 'same'].includes(o.r.s)).map((o) => o.id || o.q.temp));
-        if (lost.size) queue = queue.filter((q) => !lost.has(q.id) && !(q.to && q.to.list && lost.has(q.to.list)));
+        if (lost.size) holdDependents(lost);
         saveQ();
         on.result(out);
       }
-      if (gen === g0) on.idle();
-    } catch (e) {
-      if (gen !== g0 || e.message === 'stale') return;
-      if (e.message === 'bad') {
-        const part = head(); queue = queue.slice(part.length); saveQ();
-        on.result(part.flatMap((q) => (q.ids || [q.id]).map((id) => ({ q, id, r: { s: q.k === 'pin' || q.k === 'archive' ? 'unsupported' : 'failed', n: null } }))));
-        timer = setTimeout(flush, 0);
-      }
-      else { on.stuck(e.message); if (!(isApp() && e.message === 'auth')) timer = setTimeout(flush, WAIT[Math.min(tries++, WAIT.length - 1)]); }
     } finally { if (sending === g0) sending = 0; }
   }
 
@@ -274,16 +333,26 @@ window.Net = (() => {
       starting = p;
       return p;
     },
-    push(entries) { queue = queue.concat(entries); saveQ(); flush(); },
+    push(entries) { queue = queue.concat(entries); holdDependents(); saveQ(); flush(); },
     pending: (id) => queue.some((q) => q.id === id || (q.ids || []).includes(id)),
-    size: () => queue.length,
+    size: () => queue.length - held(),
+    held,
+    entries: () => queue.slice(),
+    retryHeld() {
+      for (const q of queue) if (q.held) { delete q.held; delete q.failures; }
+      saveQ(); on.changed?.(); flush();
+    },
     /* 読み直した中身に、画面の中だけの番号を合わせる */
     localId(n) {
       const id = Object.keys(ref).find((k) => ref[k].i === n.i) || n.i;
       ref[id] = { i: n.i, l: n.l };
       return id;
     },
-    keepRefs(ids) { ref = Object.fromEntries(Object.entries(ref).filter(([k]) => ids.has(k))); saveQ(); },
+    keepRefs(ids) {
+      for (const q of queue) for (const id of idsOf(q)) ids.add(id);
+      ref = Object.fromEntries(Object.entries(ref).filter(([k]) => ids.has(k)));
+      saveQ();
+    },
     listId
   };
 })();

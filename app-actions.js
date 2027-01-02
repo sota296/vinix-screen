@@ -739,6 +739,7 @@ window.AppActions = (() => {
           pairing = false;
         }
       },
+      retryHeld() { Net.retryHeld(); },
       online() { M.offline = false; M.stop = ''; load(); }
     };
 

@@ -33,12 +33,69 @@
 
   const validNotices = (xs) => Array.isArray(xs) ? xs.filter(x => x?.id != null && typeof x.title === 'string' &&
     typeof x.url === 'string' && (x.url.startsWith('https://claude.ai/') || x.url.startsWith('claude://'))) : [];
+  // 控えを書き終える前に閉じても、送る題名から精算額を復元できる。
+  function payment(title) {
+    const m = /^(.+) \/ (請求|支払い) \/ (?:未定|([\d,]+)円(?:×(\d+))?)$/.exec(title);
+    if (!m) return {};
+    const unit = m[3]?.replace(/,/g, '');
+    return { who: m[1], dir: m[2], amt: unit ? Number(unit) * Number(m[4] || 1) : null,
+      put: unit ? unit + (m[4] ? '×' + m[4] : '') : '' };
+  }
+
+  // 新しい行のうち操作した項目だけを上書き。読み込み対象から外れた行は控えから補う。
+  function overlay(previous, today) {
+    const entries = Net.entries?.();
+    if (!entries?.length) return;
+    const old = new Map(previous.map(x => [x.id, x]));
+    const items = new Map(M.items.map(x => [x.id, x]));
+    for (const q of entries) {
+      if (q.k === 'mklist') {
+        if (!M.lists.some(l => l.i === q.temp)) M.lists.push({ i: q.temp, n: q.name });
+      } else if (q.k === 'countdown') {
+        M.countdowns = M.countdowns.filter(x => x.id !== q.id);
+        if (q.value) M.countdowns.push({ id: q.id, rev: q.rev, ...q.value });
+      } else if (q.k === 'add' || q.k === 'pay') {
+        q.ids.forEach((id, n) => {
+          const x = q.k === 'pay' ? { where: 'pay', reg: old.get(id)?.reg || today, t: q.title, what: q.what, ...payment(q.title), ...q.form }
+            : { where: Net.listId(q.to), t: q.titles[n], ...(q.due ? { plan: q.due } : {}) };
+          items.set(id, { ...old.get(id), id, ...x });
+        });
+      } else {
+        const prev = old.get(q.id);
+        const x = items.get(q.id) || (prev && { ...prev });
+        if (!x) continue;
+        items.set(q.id, x);
+        if (q.k === 'pin') { if (q.pin) x.pin = 1; else delete x.pin; continue; }
+        if (q.k === 'archive') { if (q.archive) x.arch = 1; else delete x.arch; continue; }
+        const t = q.to;
+        if (t.deleted) { items.delete(q.id); continue; }
+        if (t.list) x.where = Net.listId(t.list);
+        if ('title' in t) {
+          x.t = t.title;
+          if (x.where === 'pay') Object.assign(x, payment(t.title));
+        }
+        if ('what' in t) x.what = t.what;
+        if ('due' in t) { if (t.due) x.plan = t.due; else delete x.plan; delete x.late; }
+        if ('deadline' in t) { if (t.deadline) x.due = t.deadline; else delete x.due; }
+        if ('done' in t) {
+          if (t.done) { x.done = prev?.done || x.done || '済み'; if (prev?.hold) x.hold = true; }
+          else { delete x.done; delete x.hold; }
+        }
+        if (t.list || t.done || t.due || t.deadline) delete x.arch;
+        if (q.y) x.wish = 1;
+      }
+    }
+    M.items = [...items.values()];
+  }
+
   const applyLoad = (r) => {
+    const previous = M.items;
     const held = new Set(M.items.filter((x) => x.hold).map((x) => x.id));
     M.items = r.items.map((n) => { const x = fromServer(n, Net.localId(n)); if (x.done && held.has(x.id)) x.hold = true; return x; });
     M.yaguraLink = r.yaguraLink?.startsWith('https://sota296.github.io/yagura/#') ? r.yaguraLink : '';
     M.notices = validNotices(r.notices);
-    M.countdowns = r.countdowns || []; M.lists = r.lists; backs(r); if (M.list && !M.lists.some((l) => l.i === M.list)) M.list = null;
+    M.countdowns = r.countdowns || []; M.lists = r.lists; backs(r); overlay(previous, r.today);
+    if (M.list && !M.lists.some((l) => l.i === M.list)) M.list = null;
     if (M.flt.list && !M.lists.some((l) => l.i === M.flt.list)) M.flt.list = '';
     if (M.sel) { M.sel = new Set([...M.sel].filter(find)); }
     if (M.memoSel) { M.memoSel = new Set([...M.memoSel].filter(find)); }
@@ -72,16 +129,19 @@
   };
 
   /** 全部読み直す。保存待ちがあるあいだは、終わってから読む。 */
+  let saved = 0;
   async function load() {
     if (M.install || M.pair) return;
     const g0 = Net.gen();
-    if (reading === g0 || Net.size()) { want = true; if (Net.size()) Net.flush(); return; }
+    if (Net.size()) Net.flush();
+    if (reading === g0) { want = true; return; }
+    const before = saved;
     reading = g0; want = false; M.loading = true; M.T = dayOf(Date.now()); redraw();
     const evs = loadEvents();
     try {
       const r = await Net.ask({ op: 'load' });
       if (Net.gen() !== g0) return;
-      if (Net.size()) want = true; // 読んでいるあいだに変えたものがある。古い中身で上書きしない
+      if (before !== saved) want = true; // 読んでいる間に列から外れた操作は重ねられない
       else if (!M.pair) applyLoad(r);
     } catch (e) {
       if (Net.gen() !== g0) return;
@@ -530,6 +590,12 @@
   /* 保存の答え。うまくいかなかったものは、Google の今の中身に合わせて、わけを伝える。 */
   const SAY = { has_children: '中に小さなタスクがあるので、ここでは動かせないモ〜〜', klms: 'K-LMS の課題なので、そこは変えられないモ〜〜', repeat: 'くり返しのタスクなので、Google タスクで変えてほしいモ〜〜', recurrence: 'くり返しのタスクなので、Google タスクで変えてほしいモ〜〜', assigned: 'ほかの場所から来たタスクなので、動かせないモ〜〜', nolist: '入れる先のリストが見つからないモ〜〜' };
   function result(out) {
+    saved++;
+    // 保存直後の読み込みで先に見えた実番号の行を、端末の行と一本にする。
+    for (const o of out) {
+      if (o.r.n && o.id !== o.r.n.i && !Net.pending(o.r.n.i)) M.items = M.items.filter(x => x.id !== o.r.n.i);
+      if (o.list && M.lists.some(l => l.i === o.q.temp)) M.lists = M.lists.filter(l => l.i !== o.list.i || l.i === o.q.temp);
+    }
     if (out[0]?.q.k === 'countdown') {
       const { q, r } = out[0];
       if (!['ok', 'same'].includes(r.s)) {
@@ -773,12 +839,13 @@
   M.app = Boolean(Net.isApp?.());
   if (goal.install && !M.app && !Net.inLine?.()) {
     M.install = true; $('#tabs').style.display = 'none';
-    Net.start({ result, idle, stuck }).then(() => { M.loading = false; draw(1); }).catch(() => { M.loading = false; M.stop = WHY.door; draw(1); });
+    Net.start({ result, idle, stuck, changed: redraw }).then(() => { M.loading = false; draw(1); }).catch(() => { M.loading = false; M.stop = WHY.door; draw(1); });
     return;
   }
   if (!(M.app && !Net.hasDt?.())) {
     const s0 = Net.read('snap', null);
     if (s0) { Object.assign(M, { countdowns: s0.countdowns || [], items: s0.items, notices: validNotices(s0.notices), evs: s0.evs, lists: s0.lists, ask: s0.ask, at: s0.at, streak: s0.streak || null }); if (s0.T !== M.T) M.items = M.items.filter((x) => !x.done || Net.pending(x.id)); settle(); }
+    else overlay([], M.T);
     const h0 = Net.read('hist', null); if (h0 && h0.T === M.T) M.hist = h0.h; // 開き直しても、その日のうちは戻せる
     M.days = Net.read('days', []);
   }
@@ -850,7 +917,7 @@ const writing = () => /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName) 
   }, { passive: false });
   if (M.app && !Net.hasDt?.()) {
     M.drafts = {}; M.pair = true; draw(1);
-    Net.start({ result, idle, stuck }).then(() => { M.loading = false; }).catch(() => { M.loading = false; M.pair = false; stuck('door'); });
+    Net.start({ result, idle, stuck, changed: redraw }).then(() => { M.loading = false; }).catch(() => { M.loading = false; M.pair = false; stuck('door'); });
     return;
   }
   const u0 = lastUi(); let startTidy = false;
@@ -870,9 +937,9 @@ const writing = () => /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName) 
     toPlace();
   }
   Stats.greet(u0, goal, first);
-  Net.start({ result, idle, stuck }).then(async () => {
+  Net.start({ result, idle, stuck, changed: redraw }).then(async () => {
     await ready;
-    if (Net.size()) { want = true; Net.flush(); } else await load();
+    await load();
     if (goal.guide) Guide.load(reguide); if (!M.app && !window.VINIX.base) Net.line().catch(() => {});
   }).catch(() => { M.loading = false; ops.checkPlaces(false); stuck('door'); });
 })();
