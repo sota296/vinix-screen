@@ -703,6 +703,8 @@ window.AppActions = (() => {
       },
       add() {
         const s = M.sh;
+        /* カレンダーが開いている間の送信は「決定」と同じ。日付が無ければ何もしない。名前が空なら日付だけ決めて、画面は閉じない。 */
+        if (s.pick) { if (!s.tmp) return; A.strip('ok'); if (s.pick || !line().t) return; }
         if (s.w === 'countdown') {
           const name = line().t, date = s.cdDate;
           if (!name && !date) return hide();
