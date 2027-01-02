@@ -66,7 +66,6 @@ window.ListOrder = (() => {
       });
       const step = d.card.getBoundingClientRect().height + parseFloat(getComputedStyle(d.group).rowGap);
       Object.assign(d, { cards, centers, from, to: from, step, scroll: root.scrollTop });
-      suppress = true;
       d.card.classList.add('moving');
       d.card.querySelector('.dn')?.classList.remove('dn');
       Fx.buzz(14);
@@ -80,25 +79,30 @@ window.ListOrder = (() => {
       const card = head.parentElement, group = card.parentElement;
       if (group.children.length < 2) return;
       drag = { card, group, target: e.target, pid: e.pointerId, x: e.clientX, startY: e.clientY, y: e.clientY };
-      timer = setTimeout(lift, 500);
+      timer = setTimeout(lift, 150);
     }, true);
     root.addEventListener('scroll', () => { if (!drag?.cards) cancel(); });
-    root.addEventListener('touchmove', e => {
-      if (!drag?.cards) return;
-      if (e.touches.length !== 1 || !e.cancelable) return cancel();
-      e.preventDefault();
-    }, { passive: false });
-    document.addEventListener('pointermove', e => {
-      const d = drag;
-      if (!d || d.pid !== e.pointerId) return;
+    function move(d, point) {
+      const distance = Math.hypot(point.clientX - d.x, point.clientY - d.startY);
       if (!d.cards) {
-        if (Math.hypot(e.clientX - d.x, e.clientY - d.startY) > 10) cancel();
+        if (distance > 10) cancel();
         return;
       }
-      d.y = e.clientY;
+      if (!suppress && distance < 4) return;
+      suppress = true;
+      d.y = point.clientY;
       preview(d);
       cancelAnimationFrame(frame);
       if (Math.abs(d.y - d.startY) > 10) frame = requestAnimationFrame(scrollEdge);
+    }
+    root.addEventListener('touchmove', e => {
+      if (!drag) return;
+      if (e.touches.length !== 1 || !e.cancelable) return cancel();
+      if (drag.cards) e.preventDefault();
+      move(drag, e.touches[0]);
+    }, { passive: false });
+    document.addEventListener('pointermove', e => {
+      if (drag?.pid === e.pointerId) move(drag, e);
     }, true);
     document.addEventListener('pointerup', e => {
       const d = drag;

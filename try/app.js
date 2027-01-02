@@ -35,6 +35,7 @@
   const applyLoad = (r) => {
     const held = new Set(M.items.filter((x) => x.hold).map((x) => x.id));
     M.items = r.items.map((n) => { const x = fromServer(n, Net.localId(n)); if (x.done && held.has(x.id)) x.hold = true; return x; });
+    M.yaguraLink = r.yaguraLink?.startsWith('https://sota296.github.io/yagura/#') ? r.yaguraLink : '';
     M.notices = validNotices(r.notices);
     M.countdowns = r.countdowns || []; M.lists = r.lists; backs(r); if (M.list && !M.lists.some((l) => l.i === M.list)) M.list = null;
     if (M.flt.list && !M.lists.some((l) => l.i === M.flt.list)) M.flt.list = '';
@@ -95,6 +96,7 @@
   }
   const WHY = { auth: 'ご本人か確かめられなかったモ〜〜。LINE から開き直してほしいモ〜〜。', stopped: 'VINIX がいま止まっているモ〜〜。', door: 'LINE のメニューから開いてほしいモ〜〜。' };
   const wipeMemory = () => {
+    M.yaguraLink = '';
     M.countdowns = []; M.items = []; M.evs = []; M.lists = []; M.hist = []; M.days = []; M.back = []; M.drafts = {};
     M.sel = null; M.list = null; M.at = 0; M.streak = null; M.redo = null; M.waiting = 0;
     M.notices = []; M.ask = false; M.tells = []; M.ti = 0; M.skip = []; M.open.clear(); M.openLists?.clear(); M.pinOpen = false; M.memoView = 'メモ'; M.memoSel = null; M.memoQ = ''; M.tidySeen = []; M.peek = null; M.tidyOpen = false; told = [];
@@ -103,7 +105,10 @@
     ops.wipe();
   };
   const enterPair = () => { if (M.tidyOpen) closeTidySheet(); wipeMemory(); reading = 0; want = false; M.pair = true; M.stop = ''; M.offline = false; M.loading = false; if (M.sh) hide(false); hush(); draw(1); };
-  function stuck(why) { if (why === 'stale') return; if (M.app && why === 'auth') { if (!Net.hasDt()) enterPair(); return; } M.stop = WHY[why] || ''; M.offline = !M.stop && why !== 'busy'; M.waiting = Net.size(); redraw(); }
+  function stuck(why) {
+    if (why === 'stale') return;
+    if (why === 'auth') M.yaguraLink = '';
+    if (M.app && why === 'auth') { if (!Net.hasDt()) enterPair(); return; } M.stop = WHY[why] || ''; M.offline = !M.stop && why !== 'busy'; M.waiting = Net.size(); redraw(); }
 
   /* ---- 描く ---- */
   /* 保存の答えなど、うしろで起きた変化を描く。指が触れているあいだは待つ（押したボタンが入れかわって、押せなくなるため）。 */
@@ -632,6 +637,15 @@
   document.addEventListener('click', (e) => {
     const moved = press?.moved && e.detail !== 0;
     press = null;
+    const yagura = e.target.closest('a.yagura');
+    if (yagura?.href) {
+      if (!M.yaguraLink) return e.preventDefault();
+      if (window.liff?.isInClient?.()) {
+        e.preventDefault();
+        window.liff.openWindow({ url: M.yaguraLink, external: true });
+      }
+      return;
+    }
     if (!moved && !inSearch(e.target) && (M.flt.open || M.flt.on)) {
       M.flt.open = ''; M.flt.on = false; syncFlt();
     }
@@ -724,8 +738,22 @@
     press = null;
     if (e.key === 'Escape') { if (M.sh) hide(); else if (M.tidyOpen) closeTidySheet(); else if (M.memoSel) A.memoSelClose(); else if (M.flt.open) { M.flt.open = ''; syncFlt(); } }
     /* 改行キーで1件入る。漢字の変換を決めるための改行は、数えない。 */
-    if (e.key === 'Enter' && M.pair && e.target.id === 'code' && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); A.pair(); }
-    if (e.key === 'Enter' && M.sh?.n === 'add' && ['ad', 'who', 'what', 'amt'].includes(e.target.id) && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); const n = { who: '#what', what: '#amt' }[e.target.id]; n ? $(n).focus({ preventScroll: true }) : A.add(); }
+    if (e.key !== 'Enter' || e.isComposing || e.keyCode === 229) return;
+    const id = e.target.id;
+    if (M.pair && id === 'code') { e.preventDefault(); return A.pair(); }
+    if (id === 'q' && !e.target.value.trim()) { e.preventDefault(); return e.target.blur(); }
+    if (!M.sh) return;
+    if (M.sh.n === 'add' && ['ad', 'who', 'what', 'amt'].includes(id)) {
+      e.preventDefault();
+      const next = { who: '#what', what: '#amt' }[id];
+      if (next && (M.sh.f.dir || ['#who', '#what', '#amt'].some(k => $(k).value.trim()))) return $(next).focus({ preventScroll: true });
+      return A.add();
+    }
+    if (['nl', 'pl', 'cdName', 'cdDate'].includes(id) && !e.target.value.trim()) {
+      e.preventDefault();
+      if (id === 'cdName' || id === 'cdDate') return A.saveCountdown();
+      hide();
+    }
   });
   document.addEventListener('paste', (e) => { const t = e.target.id === 'ad' && e.clipboardData?.getData('text'); if (t && /\n/.test(t)) { e.preventDefault(); e.target.setRangeText(t.trim().replace(/\s*\n\s*/g, ' '), e.target.selectionStart, e.target.selectionEnd, 'end'); e.target.dispatchEvent(new Event('input', { bubbles: true })); } });
   // 開いたまま日本の午前0時を越えたときも、残り日数を更新する。

@@ -6,7 +6,7 @@ window.View = (() => {
   const jst = (ms) => new Date(ms + 324e5), iso = (d) => d.toISOString().slice(0, 10);
   const dayOf = (ms) => iso(jst(ms)), hm = (ms) => { const d = jst(ms); return d.getUTCHours() + ':' + pad(d.getUTCMinutes()); };
   const atOf = (ms) => { const d = jst(ms); return `${iso(d)}T${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`; };
-  const M = { countdowns: [], notices: [], readNotices: new Set(), readMail: new Set(), span: '今日', T: dayOf(Date.now()), items: [], evs: [], lists: [], ask: false, hist: [], tab: '今日', memoView: 'メモ', memoSel: null, memoQ: '', tidy: '遅延', tidyOpen: false, list: null, skip: [], sel: null, mode: 'one', all: false, sh: null, drafts: {}, offline: false, loading: true, at: 0, days: [], streak: null, peak: 0, open: new Set(), openLists: new Set(), pinOpen: false, tidySeen: [], peek: null, tells: [], ti: 0, back: [], front: null, waiting: 0, stop: '', app: false, pair: false, install: false, inst: false, flt: { open: '', on: false, span: '', from: '', to: '', list: '', st: '' } };
+  const M = { yaguraLink: '', countdowns: [], notices: [], readNotices: new Set(), readMail: new Set(), span: '今日', T: dayOf(Date.now()), items: [], evs: [], lists: [], ask: false, hist: [], tab: '今日', memoView: 'メモ', memoSel: null, memoQ: '', tidy: '遅延', tidyOpen: false, list: null, skip: [], sel: null, mode: 'one', all: false, sh: null, drafts: {}, offline: false, loading: true, at: 0, days: [], streak: null, peak: 0, open: new Set(), openLists: new Set(), pinOpen: false, tidySeen: [], peek: null, tells: [], ti: 0, back: [], front: null, waiting: 0, stop: '', app: false, pair: false, install: false, inst: false, flt: { open: '', on: false, span: '', from: '', to: '', list: '', st: '' } };
   const num = (s) => Date.parse(s + 'T00:00:00Z'), diff = (s) => Math.round((num(s) - num(M.T)) / 864e5), day = (n) => iso(new Date(num(M.T) + n * 864e5));
   const md = (s) => { const d = new Date(num(s)); return `${d.getUTCMonth() + 1}/${d.getUTCDate()}(${'日月火水木金土'[d.getUTCDay()]})`; };
   const wcls = (w) => (w === 0 ? 'sun' : w === 6 ? 'sat' : '');
@@ -155,7 +155,8 @@ window.View = (() => {
     const st = isToday ? streak() : null;
     const sc = isToday ? score() : null;
     const dash = sc && sc.all ? 100 - sc.done / sc.all * 100 : 100;
-    return `<div class="tools">${M.hist.length || M.redo ? `<button class="x" data-a="sheet" data-v="hist" aria-label="さっきの操作を戻す">${ic('undo')}</button>` : ''}${isToday ? `<button class="fi${st.on ? ' on' : ''}" id="r" data-a="stats" aria-label="${st.n}日連続。記録を開く"><svg class="f" aria-hidden="true"><use href="#i-fire2"/></svg>${st.n}</button><button class="ring" id="r2" data-a="stats" aria-label="今日の進み。記録を開く"><svg viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="14"/><circle id="arc" cx="18" cy="18" r="14" pathLength="100" stroke-dasharray="100" stroke-dashoffset="${dash}" style="opacity:${sc.done ? 1 : 0}"/></svg></button>` : ''}${more ? `${envelope()}${bell()}<button class="x" data-a="sheet" data-v="more" aria-label="そのほか">${ic('dots')}</button>` : ''}${end}</div>`;
+    const yagura = isToday && M.yaguraLink ? `<a class="x yagura" href="${E(M.yaguraLink)}" target="_blank" rel="noopener noreferrer" aria-label="Yaguraを開く">${ic('yagura')}</a>` : '';
+    return `<div class="tools">${yagura}${M.hist.length || M.redo ? `<button class="x" data-a="sheet" data-v="hist" aria-label="さっきの操作を戻す">${ic('undo')}</button>` : ''}${isToday ? `<button class="fi${st.on ? ' on' : ''}" id="r" data-a="stats" aria-label="${st.n}日連続。記録を開く"><svg class="f" aria-hidden="true"><use href="#i-fire2"/></svg>${st.n}</button><button class="ring" id="r2" data-a="stats" aria-label="今日の進み。記録を開く"><svg viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="14"/><circle id="arc" cx="18" cy="18" r="14" pathLength="100" stroke-dasharray="100" stroke-dashoffset="${dash}" style="opacity:${sc.done ? 1 : 0}"/></svg></button>` : ''}${more ? `${envelope()}${bell()}<button class="x" data-a="sheet" data-v="more" aria-label="そのほか">${ic('dots')}</button>` : ''}${end}</div>`;
   };
   const top = (t, p, say, more, end) => `${banner()}<div class="top"><div>${p ? `<p>${p}</p>` : ''}<h1>${t}</h1>${say ? `<p class="say">${say}</p>` : ''}</div>${tools(more, end)}</div>`;
   const past = (x) => x.z <= Date.now();
@@ -178,7 +179,7 @@ window.View = (() => {
       return `${go}<li class="tev${old && !dim ? ' dim' : ''}"><button data-a="sheet" data-v="place" data-i="${id}"><span class="tt"><span>${h(x.s)}</span><span><i class="sr">から</i>${h(x.e)}</span></span><span class="tr"><i class="d1"></i><i class="ln"></i><i class="d2"></i></span><span class="tb"><span class="tbi"><b>${E(x.t)}</b>${pl}</span>${placeMark(x)}</span></button></li>`;
     }).join('')}</ul>`;
   };
-  const fin = () => M.items.filter((x) => x.done && x.where !== 'mail' && x.where !== 'pay');
+  const fin = () => M.items.filter((x) => x.done && (x.where === 'my' || x.where === 'inbox'));
   /** 今日の分：終わった数と、全部の数（今日タブの今日まで・やることの未完了を数える。整理ボタンの分は含めない） */
   const score = () => { const left = cnt(my().filter((x) => (x.due && x.due <= M.T) || (x.plan === M.T && !late(x)))), done = fin().length; return { left, done, all: left + done }; };
 
@@ -408,7 +409,7 @@ window.View = (() => {
   /** どこに入れるか。いちばん下に固定し、選んでも上の中身だけが入れかわる */
   const kindOf = (w) => (['inbox', 'my', 'pay', 'mutter'].includes(w) ? w : 'list');
   const kinds = (w) => {
-    const l = [['inbox', 'Inbox'], ['my', 'タスク'], ...(M.lists.length ? [['list', 'リスト']] : []), ['mutter', 'つぶやき'], ['pay', '精算'], ['countdown', '残り日数']];
+    const l = [['inbox', 'Inbox'], ['mutter', 'つぶやき'], ['my', 'タスク'], ...(M.lists.length ? [['list', 'リスト']] : []), ['pay', '精算'], ['countdown', '残り日数']];
     return `<div class="sw to" style="--n:${l.length};--at:${Math.max(l.findIndex(([v]) => v === kindOf(w)), 0)}"><b></b>${l.map(([v, t]) => `<button data-a="${v === 'countdown' ? v : 'where'}" data-v="${v}" aria-pressed="${kindOf(w) === v}">${t}</button>`).join('')}</div>`;
   };
   /** 月を1回押せば、その月の日が全部見えるカレンダー。先の日でも、2回押せば選べる。at：日の札に付けるもの */
