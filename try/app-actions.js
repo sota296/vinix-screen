@@ -2,7 +2,7 @@
 window.AppActions = (() => {
   const create = (ctx) => {
     const { M, G, E, ic, cnt, TIDY, kindOf, gotRows, chain, payText, score, DIR, streak, find, name, late, hm, atOf, md, dn, diff, yen } = View;
-    const { $, clone, keep, uid, PLACE, snap, load, applyLoad, loadEvents, enterPair, draw, hush, toast, dropToast, UN, ALL, drawSheet, reguide, open, hide, openTidySheet, closeTidySheet, field, lot, many, addKeep, line, words, bad, form, fill, keepUi, resetFlt, syncFlt, runSearch, clearSearch } = ctx;
+    const { $, clone, keep, popCdRetry, uid, PLACE, snap, load, applyLoad, loadEvents, enterPair, draw, hush, toast, dropToast, UN, ALL, drawSheet, reguide, open, hide, openTidySheet, closeTidySheet, field, lot, many, addKeep, line, words, bad, form, fill, keepUi, resetFlt, syncFlt, runSearch, clearSearch } = ctx;
     let again = null, lock = 0, pos = {}, redo = null, codeTimer = 0, pairing = false, addSeq = 0;
     const SERVER_ERR = new Set(['auth', 'busy', 'stopped', 'bad', 'error']);
     const stopCode = () => { clearTimeout(codeTimer); codeTimer = 0; };
@@ -323,7 +323,7 @@ window.AppActions = (() => {
       return null;
     };
     const resetAdd = (s) => {
-      s.fix = null; s.raw = false; s.pick = s.dl = '';
+      s.fix = null; s.raw = false; s.pick = s.cdDate = s.dl = '';
       s.autoToday = s.todayPlus && !s.todayOff && s.w === 'my';
       s.plan = s.autoToday ? M.T : '';
       if (s.todayOff && s.w === 'my') s.w = 'inbox';
@@ -335,27 +335,56 @@ window.AppActions = (() => {
       if (plan) s.w = 'my';
       else if (s.todayOff && !s.dl) s.w = 'inbox';
     };
+    const takeCdRetry = (s) => {
+      if (s.w !== 'countdown' || s.fix || $('#ad').value || s.cdDate) return false;
+      const next = popCdRetry?.();
+      if (!next) return false;
+      $('#ad').value = next.t;
+      s.cdDate = next.cdDate >= M.T ? next.cdDate : '';
+      if (next.id && M.countdowns.some(x => x.id === next.id)) s.fix = next.id;
+      else addKeep();
+      return true;
+    };
     /** 1件入ったあと：上に積んで、続けて書けるようにする。履歴には1件ずつ残し、続けて入れた分（同じ g）は、まとめても戻せる。 */
     const entered = (id, form0) => {
-      const s = M.sh, h = M.hist[0]; Fx.sent($(s.w === 'pay' ? '#fp .send svg' : '#fa .send svg')); h.run = 'add'; h.g = s.g = s.g || uid(); h.form = s.fix ? null : form0;
-      if (!s.fix) s.got.push(id); const li = s.got.indexOf(id); resetAdd(s);
-      if (s.w === 'pay') { fill({ dir: '', who: '', what: '', put: '' }); keep('pay'); } else { $('#ad').value = ''; keep('add'); } snap();
-      $('#got').innerHTML = gotRows(); const e = $('#got').children[li]; $('#got').scrollTop = e.offsetTop - 40; Fx.got(e); bad(''); words(); if (document.activeElement !== field()) field().focus({ preventScroll: true });
+      const s = M.sh, h = M.hist[0]; Fx.sent($(s.w === 'pay' ? '#fp .send svg' : '#fa .send svg'));
+      if (s.w !== 'countdown') {
+        h.run = 'add'; h.g = s.g = s.g || uid(); h.form = s.fix ? null : form0;
+      } else M.redo = null;
+      if (!s.got.includes(id)) s.got.push(id); const li = s.got.indexOf(id); resetAdd(s);
+      if (s.w === 'pay') { fill({ dir: '', who: '', what: '', put: '' }); keep('pay'); } else { $('#ad').value = ''; keep('add'); } takeCdRetry(s); snap();
+      $('#got').innerHTML = gotRows(); const e = $('#got').children[li]; if (e) { $('#got').scrollTop = e.offsetTop - 40; Fx.got(e); } bad(''); words(); if (document.activeElement !== field()) field().focus({ preventScroll: true });
     };
 
-    const writeCountdown = (before, value, id = before?.id || uid()) => {
+    const writeCountdown = (before, value, id = before?.id || uid(), stay = false) => {
       const rev = uid();
       M.countdowns = M.countdowns.filter(x => x.id !== id);
       if (value) M.countdowns.push({ id, rev, ...value });
       Net.push([{ k: 'countdown', id, rev, from: before?.rev || null, value, before }]);
-      snap(); if (M.sh) hide(); draw();
+      snap(); if (!stay && M.sh) hide(); draw();
+      return rev;
     };
     const A = {
       countdown(v) {
         const x = M.countdowns.find(row => row.id === v);
-        if (!x && v !== 'countdown') return;
+        if (!x) return;
         open('countdown', '', x);
-        if (!x) $('#cdName').focus({ preventScroll: true });
+      },
+      // 残り日数はタスク履歴に入れず、追加時の版が残っているものだけ取り消す。
+      undoAdded(v) {
+        if (stopped()) return;
+        const { g, rows } = JSON.parse(v);
+        const added = rows.map(([id, rev]) => M.countdowns.find(x => x.id === id && x.rev === rev));
+        const group = g ? M.hist.flatMap((h, i) => h.g === g ? [i] : []) : [];
+        hush();
+        if (added.some(x => !x) || (g && (!group.length || group.some(i => chain(i).some(j => M.hist[j].g !== g)))))
+          return toast('ほかで変わったモ〜〜');
+        if (g) roll(group);
+        for (const x of added) writeCountdown(x, null);
+        const x = added[0];
+        again = !g && added.length === 1 ? { w: 'countdown', t: x.name, cdDate: x.date } : null;
+        toast2({ i: 'undo', a: '元に戻した', t: added.map(x => x.name).join('、') },
+          again ? '<button data-a="again">書き直す</button>' : '');
       },
       saveCountdown() {
         if (M.sh?.n !== 'countdown' || stopped()) return;
@@ -364,9 +393,9 @@ window.AppActions = (() => {
         if (!name) return bad('名前を入れてね', '#cdName');
         if (!date || !$('#cdDate').validity.valid) return bad('今日以降の日付を選んでね', '#cdDate');
         const old = M.sh.countdown;
-        if (!old) keep('countdown');
+        if (!old) return;
         writeCountdown(old, { name, date });
-        toast({ i: 'ok', a: old ? '保存した' : '追加した', t: name });
+        toast({ i: 'ok', a: '保存した', t: name });
       },
       deleteCountdown() {
         const x = M.sh?.countdown;
@@ -592,19 +621,42 @@ window.AppActions = (() => {
       /** 直していたものを消したとき、書く欄を空に戻す */
       clr() { const s = M.sh; resetAdd(s); if (s.w === 'pay') { fill({ dir: '', who: '', what: '', put: '' }); keep('pay'); } else { $('#ad').value = ''; keep('add'); } bad(''); words(); field().focus({ preventScroll: true }); },
       /** この画面で入れたものを、入れなかったことにする */
-      rm(v) { const s = M.sh, k = M.hist.findIndex((h) => h.b.some((q) => q[0] === v && !q[1])); if (k < 0 || stopped()) return; M.redo = null; roll(chain(k)); s.got = s.got.filter((i) => i !== v); if (s.fix === v) A.clr(); $('#got').innerHTML = gotRows(); draw(); words(); Fx.buzz(8); },
+      rm(v) {
+        const s = M.sh, cd = M.countdowns.find(x => x.id === v);
+        if (!s.got.includes(v) || stopped()) return;
+        M.redo = null;
+        if (cd) { writeCountdown(cd, null, v, true); delete s.cdRevs?.[v]; }
+        else {
+          const k = M.hist.findIndex(h => h.b.some(q => q[0] === v && !q[1]));
+          if (k < 0) return;
+          roll(chain(k));
+        }
+        s.got = s.got.filter(i => i !== v);
+        if (s.fix === v) A.clr();
+        $('#got').innerHTML = gotRows(); draw(); words(); Fx.buzz(8);
+      },
       regot(v) {
-        const x = find(v), s = M.sh; if (!x) return; s.pick = '';
+        const x = find(v), s = M.sh, cd = M.countdowns.find(row => row.id === v);
+        if (!x && !cd) return;
+        s.pick = '';
+        if (cd && s.fix !== v) {
+          s.fix = v; s.cdDate = cd.date; $('#ad').value = cd.name;
+          return show('countdown');
+        }
         if (s.fix === v) { resetAdd(s); $('#ad').value = ''; if (s.w === 'pay') fill({ dir: '', who: '', what: '', put: '' }); return words(); }
         s.autoToday = false; s.fix = v; if (x.where === 'pay') fill({ dir: x.dir, who: x.who, what: x.what || '', put: x.put ?? (x.amt == null ? '' : String(x.amt)) }); else { Object.assign(s, { plan: x.plan || '', dl: x.due || '', raw: true }); $('#ad').value = x.t; }
         show(x.where);
       },
       where(v) {
         const s = M.sh; s.pick = '';
+        if (s.fix && (s.w === 'countdown') !== (v === 'countdown')) {
+          if (s.w === 'pay') fill({ dir: '', who: '', what: '', put: '' });
+          resetAdd(s); $('#ad').value = '';
+        }
         if (s.fix && (v === 'pay') !== (s.w === 'pay')) { s.fix = null; $('#ad').value = ''; fill({ dir: '', who: '', what: '', put: '' }); s.plan = s.dl = ''; }
         if (v === 'list') v = kindOf(s.w) === 'list' ? s.w : s.last || View.memo() || M.lists[0].i;
         if (kindOf(v) === 'list') s.last = v;
-        if (!['my', 'pay'].includes(v)) {
+        if (!['my', 'pay', 'countdown'].includes(v)) {
           s.dl = '';
           const manualToday = s.todayPlus && !s.autoToday && s.plan === M.T;
           if (!manualToday || v === 'inbox' || v === 'mutter') s.plan = '';
@@ -612,19 +664,30 @@ window.AppActions = (() => {
           if (s.todayPlus && v === 'inbox' && !s.fix) s.todayOff = true;
         }
         show(v); addKeep();
+        if (v === 'countdown' && takeCdRetry(s)) words();
         if (v === 'mutter') mutterList();
       },
       /* 日を選んだものはタスクになる。もう一度押すと、日付なしに戻る。 */
-      aplan(v) { const s = M.sh; if (line().day) s.raw = true; const on = s.w === 'my' && s.plan === v; s.w = 'my'; selectPlan(s, on ? '' : v); bad(''); addKeep(); words(); },
-      pick(v) { const s = M.sh; s.pick = v; s.mon = ''; s.tmp = (v === 'dl' ? s.dl : line().day ? line().plan : s.plan) || ''; words(); },
+      aplan(v) {
+        const s = M.sh;
+        if (s.w === 'countdown') {
+          if (v < M.T) return;
+          s.cdDate = s.cdDate === v ? '' : v;
+          bad(''); addKeep(); return words();
+        }
+        if (line().day) s.raw = true; const on = s.w === 'my' && s.plan === v; s.w = 'my'; selectPlan(s, on ? '' : v); bad(''); addKeep(); words(); },
+      pick(v) { const s = M.sh; s.pick = v; s.mon = ''; s.tmp = (s.w === 'countdown' ? s.cdDate : v === 'dl' ? s.dl : line().day ? line().plan : s.plan) || ''; words(); },
       side(v) { M.sh.side = v; M.sh.mon = ''; drawSheet(1); Fx.mons(); }, fix() { const s = M.sh; setDays(s.i, s.v, s.v0, s.y); },
       day(v) { const s = M.sh; if (v && v < M.T) return bad('今日より前の日は選べないモ〜〜'); s.mon ||= $('#sheet .ms [aria-pressed=true]')?.dataset.v; s.v[s.side] = v; const x = $('#sheet .ms').scrollLeft; drawSheet(1); $('#sheet .ms').scrollLeft = x; Fx.pop($('#sheet .dg [aria-pressed=true]')); },
       strip(v) {
         const s = M.sh, k = s.pick;
+        const date = v === 'ok' ? s.tmp : v;
+        if (s.w === 'countdown' && date && date !== 'none' && date < M.T) return;
         if (v && v !== 'ok') { s.mon ||= $('#cal .ms [aria-pressed=true]')?.dataset.v; s.tmp = v === 'none' ? '' : v; words(); return Fx.pop($('#cal .dg [aria-pressed=true]')); }
         s.pick = '';
         if (v) {
-          if (k === 'plan') {
+          if (s.w === 'countdown') s.cdDate = s.tmp;
+          else if (k === 'plan') {
             if (line().day) s.raw = true;
             selectPlan(s, s.tmp);
           } else {
@@ -640,6 +703,20 @@ window.AppActions = (() => {
       },
       add() {
         const s = M.sh;
+        if (s.w === 'countdown') {
+          const name = line().t, date = s.cdDate;
+          if (!name && !date) return hide();
+          if (!name) return bad('名前を入れてね', '#ad');
+          if (name.length > 100) return bad('長すぎるモ〜〜。100文字までにしてモ〜〜', '#ad');
+          if (!date || date < M.T || date.length !== 10) return bad('今日以降の日付を選んでね', '#ad');
+          if (stopped()) return;
+          const old = s.fix ? M.countdowns.find(x => x.id === s.fix) : null;
+          if (s.fix && !old) return bad('ほかで変わったモ〜〜');
+          const id = s.fix || uid();
+          const rev = writeCountdown(old, { name, date }, id, true);
+          (s.cdRevs ||= {})[id] = rev;
+          return entered(id);
+        }
         if (s.w === 'pay') return A.pay('', $('#fp .send'));
         if (!$('#ad').value.trim() && !s.dl && (!s.plan || s.autoToday)) return hide();
         const mutter = s.w === 'mutter', dest = mutter ? mutterList() : s.w;

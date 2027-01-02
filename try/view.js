@@ -413,20 +413,23 @@ window.View = (() => {
   };
   const err = '<p class="err" id="er" role="alert"></p>';
   /** どこに入れるか。いちばん下に固定し、選んでも上の中身だけが入れかわる */
-  const kindOf = (w) => (['inbox', 'my', 'pay', 'mutter'].includes(w) ? w : 'list');
+  const kindOf = (w) => (['inbox', 'my', 'pay', 'mutter', 'countdown'].includes(w) ? w : 'list');
   const kinds = (w) => {
     const l = [['inbox', 'Inbox'], ['mutter', 'つぶやき'], ['my', 'タスク'], ...(M.lists.length ? [['list', 'リスト']] : []), ['pay', '精算'], ['countdown', '残り日数']];
-    return `<div class="sw to" style="--n:${l.length};--at:${Math.max(l.findIndex(([v]) => v === kindOf(w)), 0)}"><b></b>${l.map(([v, t]) => `<button data-a="${v === 'countdown' ? v : 'where'}" data-v="${v}" aria-pressed="${kindOf(w) === v}">${t}</button>`).join('')}</div>`;
+    return `<div class="sw to" style="--n:${l.length};--at:${Math.max(l.findIndex(([v]) => v === kindOf(w)), 0)}"><b></b>${l.map(([v, t]) => `<button data-a="where" data-v="${v}" aria-pressed="${kindOf(w) === v}">${t}</button>`).join('')}</div>`;
   };
   /** 月を1回押せば、その月の日が全部見えるカレンダー。先の日でも、2回押せば選べる。at：日の札に付けるもの */
-  const cal = (cur, mon, at, lead = '', end = '') => {
-    const m0 = M.T.slice(0, 7), m = mon || (cur || M.T).slice(0, 7), add = (n) => iso(new Date(Date.UTC(+m0.slice(0, 4), +m0.slice(5) - 1 + n, 1))).slice(0, 7), all = Array.from({ length: 13 }, (_, n) => add(n));
+  const cal = (cur, mon, at, lead = '', end = '', inline = false) => {
+    const m0 = M.T.slice(0, 7), m = mon || (cur || M.T).slice(0, 7), add = (n) => iso(new Date(Date.UTC(+m0.slice(0, 4), +m0.slice(5) - 1 + n, 1))).slice(0, 7), offset = inline ? (+m.slice(0, 4) - +m0.slice(0, 4)) * 12 + +m.slice(5) - +m0.slice(5) : 0;
+    // 残り日数は遠い月も月の札だけで移動できるよう、選択月の前後を並べる。
+    const start = Math.max(0, offset - 12);
+    const all = Array.from({ length: offset > 0 ? offset - start + 13 : 13 }, (_, n) => add(start + n)).filter(v => !inline || v.length === 7);
     const f = m === m0 ? num(M.T) : num(m + '-01'), s0 = f - new Date(f).getUTCDay() * 864e5;
-    const cell = (k) => { const d = iso(new Date(s0 + k * 864e5)), y = k % 7, one = d.endsWith('-01'); return `<button class="${y === 0 ? 'sun' : y === 6 ? 'sat' : ''}${d === M.T ? ' now' : ''}${d.slice(0, 7) !== m ? ' oth' : ''}" ${at} data-v="${d}"${d < M.T ? ' disabled' : ''} aria-pressed="${d === cur}" aria-label="${md(d)}">${one ? `<small>${+d.slice(5, 7)}月</small>` : ''}${+d.slice(8)}</button>`; };
-    return `<div class="mon">${lead}<div class="ms">${all.map((v, k) => `<button data-a="mon" data-v="${v}" aria-pressed="${v === m}">${k && v.endsWith('-01') ? v.slice(0, 4) + '年' : ''}${+v.slice(5)}月</button>`).join('')}<label class="dt"><span>もっと先</span><input type="date" id="far" min="${M.T}" aria-label="もっと先の日"></label></div>${end}</div><div class="wk" aria-hidden="true">${[...'日月火水木金土'].map((t) => `<span>${t}</span>`).join('')}</div><div class="dg">${Array.from({ length: 42 }, (_, k) => cell(k)).join('')}</div>`;
+    const cell = (k) => { const d = iso(new Date(s0 + k * 864e5)), y = k % 7, one = d.endsWith('-01'); return `<button class="${y === 0 ? 'sun' : y === 6 ? 'sat' : ''}${d === M.T ? ' now' : ''}${d.slice(0, 7) !== m ? ' oth' : ''}" ${at} data-v="${d}"${d < M.T || (inline && d.length !== 10) ? ' disabled' : ''} aria-pressed="${d === cur}" aria-label="${md(d)}">${one ? `<small>${+d.slice(5, 7)}月</small>` : ''}${+d.slice(8)}</button>`; };
+    return `<div class="mon">${lead}<div class="ms">${all.map((v, k) => `<button data-a="mon" data-v="${v}" aria-pressed="${v === m}">${(k || start) && v.endsWith('-01') ? v.slice(0, 4) + '年' : ''}${+v.slice(5)}月</button>`).join('')}${inline ? '' : `<label class="dt"><span>もっと先</span><input type="date" id="far" min="${M.T}" aria-label="もっと先の日"></label>`}</div>${end}</div><div class="wk" aria-hidden="true">${[...'日月火水木金土'].map((t) => `<span>${t}</span>`).join('')}</div><div class="dg">${Array.from({ length: 42 }, (_, k) => cell(k)).join('')}</div>`;
   };
   /** 追加の画面の日付えらび。キーボードを出したまま、上に重ねる */
-  const pickCal = (s, plan) => { const v = s.tmp, isDl = s.pick === 'dl', t = isDl ? '期限' : '実施日'; return cal(v, s.mon, 'data-a="strip"', `<button class="bk" data-a="strip" data-v="" aria-label="${t}をえらぶのをやめる">${ic('back')}${isDl ? '期限' : ''}</button>`, v ? '<button class="bk" data-a="strip" data-v="none">外す</button>' : '') + `<button class="btn go" data-a="strip" data-v="ok"${v === (isDl ? s.dl : plan) ? ' disabled' : ''}>決定</button>`; };
+  const pickCal = (s, plan) => { const v = s.tmp, isDl = s.pick === 'dl', cd = s.w === 'countdown', t = cd ? '日付' : isDl ? '期限' : '実施日'; return cal(v, s.mon, 'data-a="strip"', `<button class="bk" data-a="strip" data-v="" aria-label="${t}をえらぶのをやめる">${ic('back')}${isDl ? '期限' : ''}</button>`, v ? '<button class="bk" data-a="strip" data-v="none">外す</button>' : '', cd) + `<button class="btn go" data-a="strip" data-v="ok"${v === (isDl ? s.dl : plan) ? ' disabled' : ''}>決定</button>`; };
   /** 精算の「だれ」候補（画面が持っているデータから最近の順） */
   const recentWho = () => {
     const scoreOf = new Map();
@@ -452,11 +455,19 @@ window.View = (() => {
   const chips = (w, plan, dl) => {
     if (w === 'mutter') return '';
     if (kindOf(w) === 'list') return M.lists.map((l) => `<button data-a="where" data-v="${E(l.i)}" aria-pressed="${w === l.i}">${E(l.n)}</button>`).join('');
-    const on = w === 'my', far = on && plan && diff(plan) > 1;
-    return `<button data-a="aplan" data-v="${M.T}" aria-pressed="${on && plan === M.T}">今日</button><button data-a="aplan" data-v="${day(1)}" aria-pressed="${on && plan === day(1)}">明日</button><button data-a="pick" data-v="plan" aria-pressed="${!!far}">${far ? md(plan).replace(/\(.\)/, '') : 'その他'}</button><button data-a="pick" data-v="dl" aria-pressed="${!!dl}">${dl ? '期限 ' + dn(dl).replace(/\(.\)/, '') : '期限'}</button>`;
+    const on = w === 'my' || w === 'countdown', far = on && plan && diff(plan) > 1;
+    return `<button data-a="aplan" data-v="${M.T}" aria-pressed="${on && plan === M.T}">今日</button><button data-a="aplan" data-v="${day(1)}" aria-pressed="${on && plan === day(1)}">明日</button><button data-a="pick" data-v="plan" aria-pressed="${!!far}">${far ? md(plan).replace(/\(.\)/, '') : 'その他'}</button>` + (w === 'countdown' ? '' : `<button data-a="pick" data-v="dl" aria-pressed="${!!dl}">${dl ? '期限 ' + dn(dl).replace(/\(.\)/, '') : '期限'}</button>`);
   };
   /** この画面で入れたもの。押すと、書く欄に戻して直せる */
-  const gotRows = () => M.sh.got.map((i) => find(i)).filter(Boolean).map((x) => { const p = x.where === 'pay', t = p ? [x.who, x.what].filter(Boolean).join('　') : x.t; return `<li><button data-a="regot" data-v="${E(x.id)}" aria-label="${E(t)}を直す"><i>${ic('ok')}</i><span>${E(t)}</span><small>${p ? DIR[x.dir] + '・' + (x.amt == null ? '未定' : yen(x.amt)) : [x.plan && dn(x.plan), x.due && '期限 ' + dn(x.due), !x.plan && !x.due && name(x.where)].filter(Boolean).join('・')}</small></button><button class="rm" data-a="rm" data-v="${E(x.id)}" aria-label="${E(t)}を消す">${ic('x')}</button></li>`; }).join('');
+  const gotRows = () => M.sh.got.map(id => {
+    const task = find(id), x = task || M.countdowns.find(row => row.id === id);
+    if (!x) return '';
+    const pay = task && x.where === 'pay';
+    const t = !task ? x.name : pay ? [x.who, x.what].filter(Boolean).join('　') : x.t;
+    const info = !task ? dn(x.date) : pay ? DIR[x.dir] + '・' + (x.amt == null ? '未定' : yen(x.amt))
+      : [x.plan && dn(x.plan), x.due && '期限 ' + dn(x.due), !x.plan && !x.due && name(x.where)].filter(Boolean).join('・');
+    return `<li><button data-a="regot" data-v="${E(id)}" aria-label="${E(t)}を直す"><i>${ic('ok')}</i><span>${E(t)}</span><small>${info}</small></button><button class="rm" data-a="rm" data-v="${E(id)}" aria-label="${E(t)}を消す">${ic('x')}</button></li>`;
+  }).join('');
   const payForm = (f, end, edit) => `<div class="duo"><input id="who" autocomplete="off" maxlength="60" aria-label="だれ" value="${E(f.who)}" placeholder="だれ"><input id="what" autocomplete="off" maxlength="200" aria-label="なに" value="${E(f.what)}" placeholder="なに"></div>${whoChips(f.who, edit ? 'pay-edit-who' : '')}
 <div class="sw dir" data-d="${f.dir}" style="--at:${f.dir === '支払い' ? 1 : 0}"><b></b>${Object.entries(DIR).map(([v, t]) => `<button data-a="dir" data-v="${v}" aria-pressed="${f.dir === v}"><i aria-hidden="true">${v === '請求' ? '＋' : '−'}</i>${t}</button>`).join('')}</div>
 <div class="yen"><label><i aria-hidden="true"></i><input id="amt" inputmode="numeric" autocomplete="off" aria-label="いくら" value="${E(f.put)}" placeholder="いくら"><span>円</span></label><button class="un" data-a="un" aria-pressed="${!f.put}">未定</button>${end}</div>`;
@@ -482,11 +493,11 @@ window.View = (() => {
       return `<li class="row"><button class="chk" data-a="mailDone" data-v="${E(x.id)}" aria-label="${E(x.t)}を完了">${checkMark}</button><a class="b" ${href} data-read="${E(x.id)}">${subject(x.t, !x.read && !M.readMail.has(x.id))}<small>${E(x.sender || '')}</small></a></li>`;
     }).join('')}</ul>`],
     countdown() {
-      const x = M.sh.countdown, fields = x || M.drafts.countdown;
-      return ['残り日数', `<label class="lab" for="cdName">名前</label><input id="cdName" maxlength="100" autocomplete="off" value="${E(fields?.name)}">
-        <label class="lab" for="cdDate">日付</label><input type="date" id="cdDate" min="${M.T}" max="9999-12-31" value="${E(fields?.date)}">
-        ${err}<button class="btn go" data-a="saveCountdown">${x ? '保存' : '追加'}</button>
-        ${x ? '<button class="btn del" style="margin-top:12px" data-a="deleteCountdown">削除</button>' : ''}`];
+      const x = M.sh.countdown;
+      return ['残り日数', `<label class="lab" for="cdName">名前</label><input id="cdName" maxlength="100" autocomplete="off" value="${E(x.name)}">
+        <label class="lab" for="cdDate">日付</label><input type="date" id="cdDate" min="${M.T}" max="9999-12-31" value="${E(x.date)}">
+        ${err}<button class="btn go" data-a="saveCountdown">保存</button>
+        <button class="btn del" style="margin-top:12px" data-a="deleteCountdown">削除</button>`];
     },
     task(x) {
       const id = E(x.id);
