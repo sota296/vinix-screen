@@ -16,8 +16,18 @@ window.Stats = (() => {
   const fmt = (n) => (n == null ? '0' : Number(n).toLocaleString('en-US'));
   const mondayOf = (t) => t - ((new Date(t).getUTCDay() + 6) % 7) * D;
 
-  let T = 0, A = 0, u = 0, at = 0, sel = -1, k = 0, isOpen = false;
-  let P = [], dayCache = {}, monthCache = {}, ytdCache = {}, fetchedRanges = [], fetchedMonths = false, reqSeq = 0;
+  let T = 0, A = 0, u = 0, at = 0, sel = -1, k = 0, cm = 0, isOpen = false; // cm：持ち越しの出し方（0=件数、1=合計日数）
+  let P = [], dayCache = {}, monthCache = {}, ytdCache = {}, fetchedRanges = [], fetchedMonths = false, reqSeq = 0, ver = 0, memGen = null;
+  /* 前に受け取った集計は端末に残し、開いた時に先に出す（裏で取り直して差し替える）。 */
+  const KEEP_DAYS = 70;
+  const sync = () => {
+    const g = Net.gen?.() ?? 0;
+    if (g === memGen) return;
+    memGen = g;
+    const s = Net.read?.('stats', null) || {};
+    dayCache = s.d || {}; monthCache = s.m || {}; ytdCache = s.y || {}; fetchedRanges = []; fetchedMonths = false;
+  };
+  const store = () => Net.write?.('stats', { d: Object.fromEntries(Object.entries(dayCache).sort().slice(-KEEP_DAYS)), m: monthCache, y: ytdCache });
   let scrolling = false, fingerDown = false, pendingRender = false, scrollT = 0;
 
   const dayData = (t) => dayCache[isoOf(t)] || null;
@@ -106,36 +116,36 @@ window.Stats = (() => {
       const prev = dayData(c.s - D);
       if (!prev) return null;
       const lbl = `前日 ${md(c.s - D)}`;
-      return { v: prev.v, lbl, co: prev.co, coLbl: lbl };
+      return { v: prev.v, lbl, co: prev.co, cnt: prev.cnt, coLbl: lbl };
     }
     if (u === 3 || at === 0) return null;
     const p = P[at], pr = P[at - 1], curNow = at === P.length - 1;
     if (pr.s < A) return null;
     if (!curNow) {
       const last = pr.c[pr.c.length - 1], eInc = last.e - D, pre = u === 0 ? '前の週' : u === 1 ? '前の月' : Y(pr.s) + '年';
-      return { v: sumV(pr.c), lbl: `${pre} ${rng(pr.s, eInc)}`, co: last.co ?? coSnap(eInc).sum, coLbl: `${pre} ${md(eInc)}` };
+      return { v: sumV(pr.c), lbl: `${pre} ${rng(pr.s, eInc)}`, co: last.co ?? coSnap(eInc).sum, cnt: last.co != null ? last.cnt : coSnap(eInc).cnt, coLbl: `${pre} ${md(eInc)}` };
     }
     if (u === 0) {
       const ni = p.c.findIndex((x) => x.now), cnt = ni < 0 ? pr.c.length : ni + 1, eInc = pr.s + (cnt - 1) * D;
-      return { v: sumV(pr.c.slice(0, cnt)), lbl: `先週 ${rng(pr.s, eInc)}`, co: coSnap(eInc).sum, coLbl: `先週 ${md(eInc)}` };
+      return { v: sumV(pr.c.slice(0, cnt)), lbl: `先週 ${rng(pr.s, eInc)}`, co: coSnap(eInc).sum, cnt: coSnap(eInc).cnt, coLbl: `先週 ${md(eInc)}` };
     }
     if (u === 1) {
       const prLast = DAY(U(Y(pr.s), MO(pr.s) + 1, 0)), d = Math.min(DAY(T), prLast), eInc = U(Y(pr.s), MO(pr.s), d);
-      return { v: sumV(pr.c.slice(0, d)), lbl: `先月 ${rng(pr.s, eInc)}`, co: coSnap(eInc).sum, coLbl: `先月 ${md(eInc)}` };
+      return { v: sumV(pr.c.slice(0, d)), lbl: `先月 ${rng(pr.s, eInc)}`, co: coSnap(eInc).sum, cnt: coSnap(eInc).cnt, coLbl: `先月 ${md(eInc)}` };
     }
     if (u === 2) {
       const ytd = ytdCache[Y(pr.s)];
       if (!ytd || ytd.co == null) return null;
       const ps = U(Y(pr.s), 0, 1), eInc = parseUtc(ytd.snap);
-      return { v: ytd.v, lbl: `${Y(pr.s)}年 ${rng(ps, eInc)}`, co: ytd.co, coLbl: `${Y(pr.s)}年 ${md(eInc)}` };
+      return { v: ytd.v, lbl: `${Y(pr.s)}年 ${rng(ps, eInc)}`, co: ytd.co, cnt: ytd.cnt ?? null, coLbl: `${Y(pr.s)}年 ${md(eInc)}` };
     }
     return null;
   };
 
   const G = () => $('#sg');
   const viewH = { $, E, fmt, Y, DAY, md, ym, G, lastCell, sumV, prevCmp, coSnap, doneOn };
-  const nums = () => StatsView.nums({ P, at, sel, u, k }, viewH);
-  const bars = () => StatsView.bars({ P, u, k, A }, viewH);
+  const nums = () => StatsView.nums({ P, at, sel, u, k, cm }, viewH);
+  const bars = () => StatsView.bars({ P, u, k, cm, A }, viewH);
 
   const jump = () => {
     const g = G(); if (!g) return;
@@ -155,8 +165,19 @@ window.Stats = (() => {
   };
 
   const hasRange = (fromIso, toIso) => fetchedRanges.some(([f, t]) => f <= fromIso && t >= toIso);
+  /* 取りに行って覚える。待つ間に中身が変わったら、受け取っても「取得済み」にはしない。 */
+  async function pull(body) {
+    const v = ver, g = memGen;
+    const r = await Net.ask(body);
+    if ((Net.gen?.() ?? 0) !== g) return null;
+    if (r.days) { Object.assign(dayCache, r.days); if (v === ver) fetchedRanges.push([r.from, r.to]); }
+    if (r.months) { Object.assign(monthCache, r.months); Object.assign(ytdCache, r.ytd || {}); if (v === ver) fetchedMonths = true; }
+    store();
+    return r;
+  }
   async function ensureData() {
     if (!P.length) return;
+    sync();
     const seq = ++reqSeq;
     let body;
     if (u === 2 || u === 3) {
@@ -171,16 +192,29 @@ window.Stats = (() => {
       body = { op: 'stats', detail: 'day', from: fromIso, to: toIso };
     }
     try {
-      const r = await Net.ask(body);
+      const r = await pull(body);
+      if (!r) return;
       if (r.since) A = parseUtc(r.since);
       if (r.today) T = parseUtc(r.today);
-      if (r.days) { Object.assign(dayCache, r.days); fetchedRanges.push([r.from, r.to]); }
-      if (r.months) { Object.assign(monthCache, r.months); Object.assign(ytdCache, r.ytd || {}); fetchedMonths = true; }
       if (seq === reqSeq && isOpen) {
         if (scrolling || fingerDown) pendingRender = true;
         else applyData();
       }
     } catch { /* offline: keep whatever is rendered */ }
+  }
+
+  const span = () => {
+    T = parseUtc(View.M.T);
+    A = parseUtc(View.M.streak?.since || '2026-12-21');
+    if (A > T) A = T;
+  };
+  /* アプリを開いた後、最初に見る週の分を先に取っておく。 */
+  async function prefetch() {
+    if (isOpen || !View.M.T) return;
+    sync(); span();
+    const from = isoOf(Math.max(A, mondayOf(T) - 7 * D)), to = isoOf(T);
+    if (hasRange(from, to)) return;
+    try { await pull({ op: 'stats', detail: 'day', from, to }); } catch { /* 開いた時に取り直す */ }
   }
 
   const loadUnit = (t) => {
@@ -200,17 +234,18 @@ window.Stats = (() => {
     $('#sm1').setAttribute('aria-pressed', String(!!n));
     bars(); jump(); nums();
   };
-  const pickMetric = (n) => { if (sel >= 0) sel = -1; if (n === k) nums(); else kind(n); };
+  const pickMetric = (n) => {
+    if (n === 1 && k === 1) { cm = cm ? 0 : 1; bars(); jump(); nums(); return; } // 持ち越しをもう一度：件数⇔合計日数（選んだ日はそのまま）
+    if (sel >= 0) sel = -1; if (n === k) nums(); else kind(n);
+  };
 
   const setOpen = (o) => {
     isOpen = o;
     $('#sh').classList.toggle('on', o);
     for (const s of ['#view', '#tabs']) { const el0 = $(s); if (el0) el0.inert = o; }
     if (o) {
-      T = parseUtc(View.M.T);
-      A = parseUtc(View.M.streak?.since || '2026-12-21');
-      if (A > T) A = T;
-      u = 0; k = 0;
+      sync(); span();
+      u = 0; k = 0; cm = 0;
       loadUnit();
     }
   };
@@ -287,7 +322,8 @@ window.Stats = (() => {
     $('#scls').onclick = () => { if (sel >= 0) { sel = -1; nums(); } else setOpen(false); };
 
     const S = $('#s');
-    S.addEventListener('click', (e) => { if (sel >= 0 && !e.target.closest('button,#sst')) { sel = -1; nums(); } });
+    // 数字を押すと中の字が書き換わり、押した先が画面から外れる。その時は「外を押した」にしない。
+    S.addEventListener('click', (e) => { if (sel >= 0 && e.target.isConnected !== false && !e.target.closest('button,#sst')) { sel = -1; nums(); } });
     if (window.Fx?.sheetDrag) {
       window.Fx.sheetDrag(S, {
         canStart: () => isOpen && !scr,
@@ -353,7 +389,8 @@ window.Stats = (() => {
 
   return {
     open() { wire(); setOpen(true); }, close() { if (isOpen) setOpen(false); }, isOpen: () => isOpen,
-    dirty() { dayCache = {}; monthCache = {}; ytdCache = {}; fetchedRanges = []; fetchedMonths = false; },
+    dirty() { ver++; fetchedRanges = []; fetchedMonths = false; }, // 中身は残して、次に開いた時に取り直す
+    prefetch,
     cheer, greet, isMilestone: (n) => MILESTONES.has(n),
     refreshGreet() {
       const hi = $('#hi'); if (!hi || hi.classList.contains('bye')) return;

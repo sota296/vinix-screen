@@ -12,9 +12,10 @@ window.StatsView = (() => {
     const p = 10 ** Math.floor(Math.log10(v)), st = v / p <= 2 ? p / 5 : v / p <= 5 ? p / 2 : p;
     return Math.ceil(v / st) * st;
   };
-  const niceRange = (vals) => {
-    const mn = Math.min(...vals), mx = Math.max(...vals), sp = Math.max(mx - mn, 100);
-    const steps = [50, 100, 200, 250, 500, 1000, 2000];
+  /* fine：件数は数が小さいので、目盛りを細かくする。 */
+  const niceRange = (vals, fine) => {
+    const mn = Math.min(...vals), mx = Math.max(...vals), sp = Math.max(mx - mn, fine ? 4 : 100);
+    const steps = fine ? [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000] : [50, 100, 200, 250, 500, 1000, 2000];
     const st = steps.find((s) => (mx - mn) / s <= 3.5) || 2000;
     let lo = Math.max(0, Math.floor((mn - sp * 0.12) / st) * st);
     let hi = Math.ceil((mx + sp * 0.12) / st) * st;
@@ -25,7 +26,7 @@ window.StatsView = (() => {
   const gridHtml = (ticks) => `<div class="grid"><div class="gl" style="bottom:100%"><span>${ticks[2]}</span></div><div class="gl" style="bottom:50%"><span>${ticks[1]}</span></div><div class="gl" style="bottom:0%"><span>${ticks[0]}</span></div></div>`;
 
   const nums = (s, h) => {
-    const { P, at, sel, u, k } = s;
+    const { P, at, sel, u, k, cm } = s;
     const { $, E, fmt, G, lastCell, sumV, prevCmp, coSnap, doneOn } = h;
     const cmpHtml = (diff, unit, inv = false) => {
       const cls = diff === 0 ? 'eq' : (inv ? diff < 0 : diff > 0) ? 'up' : 'dn';
@@ -38,16 +39,19 @@ window.StatsView = (() => {
     $('#sw').textContent = sel < 0 ? p.t : p.c[sel].n;
     $('#sm0 .num').innerHTML = fmt(vVal) + '<small>件</small>';
     const m1n = $('#sm1 .num');
-    m1n.innerHTML = fmt(coC.co) + '<small>日</small>';
+    const unit = cm ? '日' : '件', val = (x) => (cm ? x.co : x.cnt);
+    const cur = coC.co != null ? val(coC) : null;
+    m1n.innerHTML = fmt(cur) + `<small>${unit}</small>`;
     const pr = prevCmp();
+    const was = pr ? val(pr) : null;
     let tone = 'neu';
-    if (sel < 0 && pr && coC.co != null) tone = coC.co < pr.co ? 'good' : coC.co > pr.co ? 'bad' : 'neu';
+    if (sel < 0 && was != null && cur != null) tone = cur < was ? 'good' : cur > was ? 'bad' : 'neu';
     m1n.className = 'num ' + tone;
     $('#s').classList.toggle('bad-dl', tone === 'bad');
     $('#s').classList.toggle('neu-dl', tone === 'neu');
-    $('#sm1 .brk').textContent = `${fmt(coC.cnt)}件・最長${fmt(coC.max)}日`;
+    $('#sm1 .brk').textContent = `${cm ? `${fmt(coC.cnt)}件` : `合計${fmt(coC.co)}日`}・最長${fmt(coC.max)}日`;
     $('#sm0 .cmp').innerHTML = pr ? `<span class="df">${cmpHtml(vVal - pr.v, '件')}</span><span class="cf"><span>${pr.lbl}</span><span>${fmt(pr.v)}件</span></span>` : '';
-    $('#sm1 .cmp').innerHTML = pr && coC.co != null ? `<span class="df">${cmpHtml(coC.co - pr.co, '日', true)}</span><span class="cf"><span>${pr.coLbl}</span><span>${fmt(pr.co)}日</span></span>` : '';
+    $('#sm1 .cmp').innerHTML = was != null && cur != null ? `<span class="df">${cmpHtml(cur - was, unit, true)}</span><span class="cf"><span>${pr.coLbl}</span><span>${fmt(was)}${unit}</span></span>` : '';
     $('#sp').disabled = at === 0;
     $('#sx').disabled = at === P.length - 1;
     $('#s .nav').classList.toggle('solo', P.length <= 1);
@@ -83,22 +87,23 @@ window.StatsView = (() => {
   };
 
   const bars = (s, h) => {
-    const { P, u, k, A } = s;
+    const { P, u, k, cm, A } = s;
     const { fmt, Y, DAY, md, ym, G, lastCell } = h;
-    const albl = (c) => (k ? (c.f ? `${c.n}` : `${c.n} 持ち越し${fmt(c.co)}日 ${fmt(c.cnt)}件 最長${fmt(c.max)}日`) : `${c.n} ${c.v}件`);
+    const albl = (c) => (k ? (c.f ? `${c.n}` : `${c.n} 持ち越し${cm ? `${fmt(c.co)}日 ${fmt(c.cnt)}件` : `${fmt(c.cnt)}件 合計${fmt(c.co)}日`} 最長${fmt(c.max)}日`) : `${c.n} ${c.v}件`);
     const yrMeta = (cs) => { const gs = []; cs.forEach((c, i) => { const y = Y(c.s); if (!gs.length || gs[gs.length - 1].y !== y) gs.push({ y, s: i, n: 0 }); gs[gs.length - 1].n++; }); return gs; };
     const g = G();
     if (!g) return;
     if (k === 1) {
       g.innerHTML = P.map((p) => {
         const len = p.c.length, many = len > 12, gs = u === 3 ? yrMeta(p.c) : [];
-        const vals = p.c.filter((c) => !c.f && c.co != null).map((c) => c.co);
-        const { lo, mid, hi } = niceRange(vals.length ? vals : [0, 100]);
+        const val = (c) => (cm ? c.co : c.cnt);
+        const vals = p.c.filter((c) => !c.f && c.co != null).map(val);
+        const { lo, mid, hi } = niceRange(vals.length ? vals : [0, cm ? 100 : 4], !cm);
         const toY = (v) => (v - lo) / (hi - lo) * 100;
         let lp = '', seg = false;
         const ys = p.c.map((c, i) => {
           if (!c.f && c.co != null) {
-            const yPct = toY(c.co), x = ((i + 0.5) / len * 1000).toFixed(2), y = ((1 - yPct / 100) * 1000).toFixed(2);
+            const yPct = toY(val(c)), x = ((i + 0.5) / len * 1000).toFixed(2), y = ((1 - yPct / 100) * 1000).toFixed(2);
             lp += (seg ? 'L' : 'M') + x + ' ' + y + ' '; seg = true; return yPct;
           }
           seg = false; return null;

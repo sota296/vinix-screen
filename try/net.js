@@ -26,7 +26,7 @@ window.Net = (() => {
     write('days', null);
     write('draft', null);
     write('told', null);
-    write('batchDone', null);
+    write('batchDone', null); write('stats', null);
     clearTimeout(timer); tries = 0;
   };
 

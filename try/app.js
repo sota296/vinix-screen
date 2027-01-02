@@ -158,7 +158,7 @@
       const r = await Net.ask({ op: 'load' });
       if (Net.gen() !== g0) return;
       if (before !== saved) want = true; // 読んでいる間に列から外れた操作は重ねられない
-      else if (!M.pair) applyLoad(r);
+      else if (!M.pair) { applyLoad(r); Stats.prefetch?.(); } // 記録のグラフの分を先に取る
     } catch (e) {
       if (Net.gen() !== g0) return;
       stuck(e.message);
