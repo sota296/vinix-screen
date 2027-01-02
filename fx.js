@@ -15,6 +15,24 @@ window.Fx = (() => {
     } catch { /* ふるえなくても動く */ }
   };
 
+  // メールは完了時に一覧ごと閉じるので、押した行だけを元の位置に残す。
+  document.addEventListener('click', (e) => {
+    const button = e.target.closest?.('[data-a="mailDone"]');
+    if (!button) return;
+    const row = button.closest('.row'), shade = button.closest('#shade');
+    const { left, top, width, height } = row.getBoundingClientRect();
+    setTimeout(() => {
+      if (!shade?.classList.contains('bye') || !window.View.find(button.dataset.v)?.done) return;
+      const copy = row.cloneNode(true);
+      copy.inert = true;
+      copy.classList.add('mail-mark');
+      copy.style.cssText = `left:${left}px;top:${top}px;width:${width}px;height:${height}px`;
+      copy.querySelector('.chk').classList.add('completed');
+      layer().append(copy);
+      setTimeout(() => copy.remove(), 600);
+    }, 0);
+  }, true);
+
   /* 押しているあいだ沈む。すばやく離しても、少しだけ沈んで見えるようにする。 */
   let held = null, at = 0;
   const up = () => { const b = held; held = null; if (b) setTimeout(() => b.classList.remove('dn'), Math.max(0, 110 - (performance.now() - at))); };
@@ -55,6 +73,18 @@ window.Fx = (() => {
   };
   return { mons, months,
     buzz,
+    // 別の行の操作で描き直しても、先の行は残り時間だけ表示する。
+    completed(root, pending) {
+      if (calm()) return;
+      for (const mark of root.querySelectorAll('.completed')) {
+        const row = mark.closest('.row'), box = row.closest('.memo-card,.task-card') || row;
+        const effect = pending.get(row.dataset.id), elapsed = performance.now() - effect.at;
+        mark.style.animationDelay = -elapsed + 'ms';
+        const h = box.offsetHeight + 'px';
+        box.animate([{ height: h, minHeight: h, opacity: 1 }, { height: '0px', minHeight: '0px', opacity: 0 }],
+          { duration: 150, delay: effect.wait - elapsed, easing: OUT, fill: 'forwards' });
+      }
+    },
     /** 片づけた回数を続きで数える */
     win() { const t = performance.now(); run = t - last < 9000 ? run + 1 : 1; last = t; return run; },
     /** 数字が0から上がって、ピタッと止まる */
@@ -66,7 +96,6 @@ window.Fx = (() => {
       const c = row?.querySelector('.chk i'); if (!c) return;
       buzz(12);
       go(c, [{ transform: 'scale(.6)' }, { transform: 'scale(1.28)', offset: .45 }, { transform: 'scale(1)' }], { duration: 420, easing: 'ease-out' });
-      go(c.querySelector('svg'), [{ strokeDasharray: 24, strokeDashoffset: 24 }, { strokeDasharray: 24, strokeDashoffset: 0 }], { duration: 260, delay: 60, fill: 'backwards', easing: 'ease-out' });
       spray(...spot(c), Math.min(6 + n * 2, 18), Math.min(26 + n * 6, 64), n > 2 ? ['#c04bff', '#ff5fa8', '#ffc83d', '#58b7ff'] : ['var(--go)', '#ffc83d'], 520);
     },
     /** 今日の分が全部終わった */
@@ -147,7 +176,7 @@ window.Fx = (() => {
       root.addEventListener('pointerdown', (e) => {
         eat = false; const now = cur(); if (!now || !e.isPrimary || dragging) return;
         const r = root.getBoundingClientRect();
-        if (e.clientX - r.left < 24 || r.right - e.clientX < 24 || e.target.closest('.chk,.sw,.top')) return;
+        if (e.clientX - r.left < 24 || r.right - e.clientX < 24 || e.target.closest('.chk,.sw,.countdowns,.top,.row[data-id]:not(.p):not(.pick):not(.on)')) return;
         st = { id: e.pointerId, x0: e.clientX, y0: e.clientY, dx: 0, now, on: false, els: [] };
       });
       root.addEventListener('pointermove', (e) => {
@@ -195,17 +224,251 @@ window.Fx = (() => {
     shake(el) { buzz(30); go(el, [0, -7, 6, -4, 2, 0].map((x) => ({ transform: `translateX(${x}px)` })), { duration: 320 }); },
     /** 棒が前の長さからのびる */
     bar(el, from) { go(el, [{ width: from }, { width: el.style.width }], { duration: 700, easing: 'cubic-bezier(.3,1.4,.5,1)' }); if (parseFloat(from) < parseFloat(el.style.width)) go(el.parentNode, [{ transform: 'none' }, { transform: 'scaleY(1.35)', offset: .3 }, { transform: 'none' }], { duration: 420 }); },
-    /** 下から出る画面を、上のところをつかんで下へ引くと閉じる */
-    drag(sheet, close) {
-      let y0 = null, dy = 0, t0 = 0;
-      sheet.addEventListener('pointerdown', (e) => { if (!e.target.closest('header') || e.target.closest('button')) return; y0 = e.clientY; dy = 0; t0 = performance.now(); sheet.setPointerCapture(e.pointerId); });
-      sheet.addEventListener('pointermove', (e) => { if (y0 === null) return; dy = e.clientY - y0; sheet.style.transform = `translateY(${dy > 0 ? dy : dy / 6}px)`; });
-      const end = () => {
-        if (y0 === null) return; y0 = null;
-        if (dy > 120 || (dy > 24 && dy / (performance.now() - t0) > .5)) return close();
-        const from = sheet.style.transform; sheet.style.transform = ''; go(sheet, [{ transform: from }, { transform: 'none' }], { duration: 300, easing: OUT });
+    /** 長押し（約0.5秒）。沈みこんでから発火し、指が動いたら取り消し、発火直後のタップやメニューを抑える。 */
+    longPress(root, selector, onHold, ms = 500) {
+      let st = null, timer = 0, eat = false, eatT = 0;
+      const cancel = () => { clearTimeout(timer); timer = 0; st?.el?.classList?.remove?.('holding'); st = null; };
+      root.addEventListener('pointerdown', (e) => {
+        eat = false; clearTimeout(eatT);
+        if (!e.isPrimary || dragging || (e.pointerType === 'mouse' && e.button !== 0)) return;
+        if (e.target.closest?.('.chk,input,textarea')) return;
+        const el = e.target.closest?.(selector);
+        if (!el || !el.dataset?.id) return;
+        cancel();
+        el.classList?.add?.('holding');
+        st = { el, id: el.dataset.id, pid: e.pointerId, x0: e.clientX, y0: e.clientY, fired: false };
+        timer = setTimeout(() => {
+          const cur = st; timer = 0;
+          if (!cur || dragging) { cur?.el?.classList?.remove?.('holding'); st = null; return; }
+          cur.el.classList?.remove?.('holding');
+          cur.fired = true; eat = true; clearTimeout(eatT);
+          held?.classList.remove('dn'); held = null;
+          buzz(14);
+          onHold(cur.id, cur.el);
+        }, ms);
+      });
+      root.addEventListener('pointermove', (e) => {
+        if (!st || e.pointerId !== st.pid || st.fired) return;
+        if (Math.hypot(e.clientX - st.x0, e.clientY - st.y0) > 10) cancel();
+      });
+      root.addEventListener('scroll', () => { if (st && !st.fired) cancel(); }, true);
+      const end = (e) => {
+        if (!st || e.pointerId !== st.pid) return;
+        const fired = st.fired; cancel();
+        if (fired) { clearTimeout(eatT); eatT = setTimeout(() => { eat = false; }, 160); }
       };
-      sheet.addEventListener('pointerup', end); sheet.addEventListener('pointercancel', end);
+      document.addEventListener('pointerup', end, true);
+      document.addEventListener('pointercancel', end, true);
+      root.addEventListener('click', (e) => { if (eat) { eat = false; clearTimeout(eatT); e.stopPropagation(); e.preventDefault(); } }, true);
+      root.addEventListener('contextmenu', (e) => { if (e.target.closest?.(selector)) e.preventDefault(); });
+    },
+    /** 行を左右に払う（右=完了・左=アーカイブ/メモに戻す/削除）。確定距離は左右同じ。消えた後は残りの行がなめらかに詰まる。 */
+    rowSwipe(root, opts) {
+      let st = null, eat = false;
+      const cleanup = (s) => {
+        s.parts.forEach((p) => { p.style.transform = ''; });
+        s.bg?.remove?.();
+        s.row.classList?.remove?.('swiping', 'sw-out');
+      };
+      const settleBack = (s) => {
+        const froms = s.parts.map((p) => p.style.transform);
+        s.parts.forEach((p) => { p.style.transform = ''; });
+        const anims = s.parts.map((p, i) => go(p, [{ transform: froms[i] || 'none' }, { transform: 'none' }], { duration: 280, easing: SPRING })).filter(Boolean);
+        const done = () => { s.bg?.remove?.(); s.row.classList?.remove?.('swiping'); };
+        if (anims.length) Promise.all(anims.map((a) => a.finished)).then(done, done); else done();
+      };
+      const collapseAndRun = (s, dir, mode) => {
+        // 完了は丸と同じく即座に反映し、描き直した行で印を見せる。
+        if (dir > 0) { cleanup(s); opts.onDone(s.id); return; }
+        if ((mode === 'archive' || mode === 'unarchive') && opts.onArchive) {
+          cleanup(s); opts.onArchive(s.id); return;
+        }
+        const act = () => opts.onDel(s.id);
+        s.row.classList?.remove?.('swiping'); s.row.classList?.add?.('sw-out');
+        const box = s.row.closest?.('.memo-card,.task-card') || s.row;
+        const h = box.offsetHeight || s.row.offsetHeight || 56, w = s.row.offsetWidth || 340;
+        if (calm() || typeof box.animate !== 'function') { cleanup(s); act(); return; }
+        let ran = false; const finish = () => { if (ran) return; ran = true; act(); };
+        s.parts.forEach((p) => { const f = p.style.transform || 'none'; go(p, [{ transform: f }, { transform: `translateX(${dir * (w + 24)}px)` }], { duration: 180, easing: OUT, fill: 'forwards' }); });
+        const a = box.animate([{ height: h + 'px', minHeight: h + 'px', opacity: 1 }, { height: '0px', minHeight: '0px', opacity: 0, marginTop: '0px', marginBottom: '0px', paddingTop: '0px', paddingBottom: '0px' }], { duration: 220, delay: 60, easing: OUT, fill: 'forwards' });
+        a.finished.then(finish, finish);
+      };
+      root.addEventListener('pointerdown', (e) => {
+        eat = false;
+        if (!e.isPrimary || dragging || (e.pointerType === 'mouse' && e.button !== 0)) return;
+        if (e.target.closest?.('.chk,input,textarea')) return;
+        const row = e.target.closest?.('.row[data-id]:not(.p):not(.pick):not(.on)');
+        if (!row || !row.dataset?.id || (opts.canRow && !opts.canRow(row))) return;
+        st = { row, id: row.dataset.id, pid: e.pointerId, x0: e.clientX, y0: e.clientY, lastX: e.clientX, lastT: performance.now(), vx: 0, hasV: false, dx: 0, arm: 0, can: false, dir: 0, mode: '', on: false, bg: null, parts: [] };
+      });
+      root.addEventListener('pointermove', (e) => {
+        if (!st || e.pointerId !== st.pid) return;
+        const dx0 = e.clientX - st.x0, dy0 = e.clientY - st.y0;
+        if (!st.on) {
+          if (Math.abs(dy0) > 10 && Math.abs(dy0) > Math.abs(dx0)) { st = null; return; }
+          if (Math.abs(dx0) < 18 || Math.abs(dx0) < Math.abs(dy0) * 1.8) return;
+          st.on = dragging = true;
+          held?.classList.remove('dn'); held = null;
+          st.row.classList?.remove?.('holding');
+          try { root.setPointerCapture(st.pid); } catch { /* 台本からのときはない */ }
+          st.row.classList?.add?.('swiping');
+          st.parts = [...(st.row.children || [])].filter((c) => !c.classList?.contains?.('sw-bg'));
+          st.bg = document.createElement('div');
+          st.bg.className = 'sw-bg';
+          st.bg.setAttribute('aria-hidden', 'true');
+          st.row.prepend ? st.row.prepend(st.bg) : st.row.insertBefore?.(st.bg, st.row.firstChild || null);
+        }
+        const now = performance.now(), dt = now - st.lastT;
+        if (dt > 0) {
+          const instV = (e.clientX - st.lastX) / dt;
+          st.vx = st.hasV && st.vx * instV > 0 ? st.vx * .4 + instV * .6 : instV;
+          st.hasV = true; st.lastX = e.clientX; st.lastT = now;
+        }
+        const w = st.row.offsetWidth || 340, th = Math.max(130, w * .42), lo = Math.max(110, w * .36);
+        const d = dx0 > 0 ? 1 : dx0 < 0 ? -1 : 0;
+        const mode = d < 0 ? (opts.leftMode ? opts.leftMode(st.id, st.row) : (!opts.canDel || opts.canDel(st.id) ? 'del' : '')) : '';
+        const can = d > 0 || (d < 0 && !!mode);
+        const dx = can ? dx0 : dx0 / 4, was = st.arm;
+        st.dx = dx; st.can = can;
+        st.arm = can && (Math.abs(dx) >= th || (st.arm === d && Math.abs(dx) >= lo)) ? d : 0;
+        st.parts.forEach((p) => { p.style.transform = `translateX(${dx}px)`; });
+        if (!can || !d) {
+          if (st.dir !== 0 || st.mode) { st.dir = 0; st.mode = ''; st.bg.className = 'sw-bg'; st.bg.innerHTML = ''; }
+        } else {
+          const nextMode = d > 0 ? 'ok' : mode;
+          if (d !== st.dir || nextMode !== st.mode) {
+            st.dir = d; st.mode = nextMode;
+            const cls = nextMode === 'ok' ? 'sw-ok' : nextMode === 'archive' ? 'sw-arch' : nextMode === 'unarchive' ? 'sw-unarch' : 'sw-del';
+            const ico = nextMode === 'ok' ? '#i-ok' : nextMode === 'archive' ? '#i-arch' : nextMode === 'unarchive' ? '#i-undo' : '#i-del';
+            st.bg.className = 'sw-bg ' + cls;
+            st.bg.innerHTML = `<svg class="i"><use href="${ico}"/></svg>`;
+          }
+          st.bg.classList.toggle('hit', !!st.arm);
+        }
+        if (st.arm && st.arm !== was) buzz(st.arm > 0 ? 18 : 14);
+      });
+      root.addEventListener('touchmove', (e) => { if (st?.on && e.cancelable) e.preventDefault(); }, { passive: false });
+      const end = (e) => {
+        if (!st || e.pointerId !== st.pid) return;
+        const s = st; st = null; if (!s.on) return;
+        dragging = false; eat = true; setTimeout(() => { eat = false; }, 80);
+        const now = performance.now(), dt = now - s.lastT;
+        if (e.type === 'pointerup' && e.clientX != null && dt > 0 && dt <= 80 && e.clientX !== s.lastX) {
+          const instV = (e.clientX - s.lastX) / dt;
+          s.vx = s.hasV && s.vx * instV > 0 ? s.vx * .4 + instV * .6 : instV;
+          s.hasV = true; s.lastX = e.clientX; s.lastT = now;
+        }
+        const fresh = s.hasV && (now - s.lastT) <= 80, vx = fresh ? s.vx : 0;
+        const d = s.dx > 0 ? 1 : s.dx < 0 ? -1 : 0;
+        const revFast = d !== 0 && (vx * d) <= -0.5;
+        const flick = s.can && d !== 0 && Math.abs(s.dx) >= 110 && (vx * d) >= 1.1;
+        const fireDir = e.type === 'pointerup' && !revFast ? (s.arm || (flick ? d : 0)) : 0;
+        if (fireDir) {
+          if (!s.arm) { s.bg?.classList?.add?.('hit'); buzz(fireDir > 0 ? 18 : 14); }
+          collapseAndRun(s, fireDir, s.mode);
+        } else settleBack(s);
+      };
+      root.addEventListener('pointerup', end);
+      root.addEventListener('pointercancel', end);
+      root.addEventListener('click', (e) => { if (eat) { eat = false; e.stopPropagation(); e.preventDefault(); } }, true);
+    },
+    /** リスト1つだけの画面から右へ払って一覧へ戻る */
+    listBack(root, canBack, goBack) {
+      let st = null, eat = false;
+      root.addEventListener('pointerdown', (e) => {
+        eat = false; if (!canBack() || !e.isPrimary || dragging || e.target.closest('.chk,.top,.row[data-id]:not(.p):not(.pick):not(.on)')) return;
+        st = { id: e.pointerId, x0: e.clientX, y0: e.clientY, dx: 0, on: false, els: [] };
+      });
+      root.addEventListener('pointermove', (e) => {
+        if (!st || e.pointerId !== st.id) return;
+        const dx = e.clientX - st.x0, dy = e.clientY - st.y0;
+        if (!st.on) {
+          if (Math.abs(dy) > 10 && Math.abs(dy) >= Math.abs(dx) * .8) { st = null; return; }
+          if (dx <= 14 || dx <= Math.abs(dy) * 1.4) return;
+          st.on = dragging = true; held?.classList.remove('dn'); held = null;
+          try { root.setPointerCapture(st.id); } catch { /* 台本からのときはない */ }
+          st.els = [...root.children];
+        }
+        st.dx = Math.max(0, dx);
+        const shift = Math.min(st.dx * .5, 90);
+        st.els.forEach((x) => { x.style.transform = `translateX(${shift}px)`; });
+      });
+      root.addEventListener('touchmove', (e) => { if (st?.on && e.cancelable) e.preventDefault(); }, { passive: false });
+      const end = (e) => {
+        if (!st || e.pointerId !== st.id) return;
+        const s = st; st = null; if (!s.on) return;
+        dragging = false; eat = true; setTimeout(() => { eat = false; }, 80);
+        if (e.type === 'pointerup' && s.dx > 54) { s.els.forEach((x) => { x.style.transform = ''; }); goBack(); }
+        else s.els.forEach((x) => { const f = x.style.transform; x.style.transform = ''; go(x, [{ transform: f }, { transform: 'none' }], { duration: 280, easing: SPRING }); });
+      };
+      root.addEventListener('pointerup', end); root.addEventListener('pointercancel', end);
+      root.addEventListener('click', (e) => { if (eat) { e.stopPropagation(); e.preventDefault(); } }, true);
+    },
+    /** シート全体の下スワイプ閉じ（タッチ＋マウス共通・中身が一番上の時だけ閉じる） */
+    sheetDrag(el, opts) {
+      let st = null, noClick = false, ncT = 0;
+      const start = (x, y, target, mode, pid = null) => {
+        if (opts.canStart && !opts.canStart(target)) return;
+        const scrollEl = opts.getScrollEl ? opts.getScrollEl(target) : null;
+        st = { mode, pid, x0: x, y0: y, anchorY: y, lastY: y, lastT: performance.now(), vy: 0, dy: 0, on: false, axis: '', scrollEl };
+      };
+      const move = (x, y, e) => {
+        if (!st) return;
+        if (opts.canMove && !opts.canMove()) { if (st.on) { el.classList.remove('dragging'); el.style.transform = ''; } st = null; return; }
+        const dx = x - st.x0, dyTot = y - st.y0;
+        if (st.axis === 'x') return;
+        if (!st.on) {
+          if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dyTot) * 1.1) { st.axis = 'x'; return; }
+          const sc = st.scrollEl;
+          if (sc && sc.scrollTop > 1) { st.anchorY = y; st.lastY = y; st.lastT = performance.now(); return; }
+          const dyFromTop = y - st.anchorY;
+          if (dyFromTop < -6) { st.anchorY = y; return; }
+          if (dyFromTop < 10 || dyFromTop <= Math.abs(dx)) return;
+          st.on = true; st.anchorY = y; st.lastY = y; st.lastT = performance.now();
+          el.classList.add('dragging'); held?.classList.remove('dn'); held = null;
+          opts.onStartDrag?.();
+        }
+        if (e && e.cancelable) e.preventDefault();
+        const now = performance.now(), dt = Math.max(1, now - st.lastT), instV = (y - st.lastY) / dt;
+        st.vy = st.vy * .4 + instV * .6; st.lastY = y; st.lastT = now; st.dy = Math.max(0, y - st.anchorY);
+        el.style.transform = `translateY(${st.dy}px)`;
+      };
+      const end = (cancelled) => {
+        if (!st) return;
+        const d = st; st = null; if (!d.on) return;
+        el.classList.remove('dragging');
+        noClick = true; clearTimeout(ncT); ncT = setTimeout(() => { noClick = false; }, 160);
+        opts.onDragged?.();
+        const closeDist = Math.max(60, (el.offsetHeight || 300) * .3);
+        if (!cancelled && (d.dy >= closeDist || (d.dy >= 24 && d.vy >= .55))) opts.onClose(d.dy);
+        else { const from = el.style.transform; el.style.transform = ''; go(el, [{ transform: from }, { transform: 'none' }], { duration: 280, easing: OUT }); }
+      };
+      el.addEventListener('click', (e) => { if (noClick) { noClick = false; clearTimeout(ncT); e.stopPropagation(); e.preventDefault(); } }, true);
+      el.addEventListener('touchstart', (e) => { if (e.touches.length !== 1) return end(true); const t = e.touches[0]; start(t.clientX, t.clientY, e.target, 'touch'); }, { passive: true });
+      el.addEventListener('touchmove', (e) => { if (!st || st.mode !== 'touch') return; if (e.touches.length !== 1) return end(true); const t = e.touches[0]; move(t.clientX, t.clientY, e); }, { passive: false });
+      el.addEventListener('touchend', () => { if (st?.mode === 'touch') end(false); }, { passive: true });
+      el.addEventListener('touchcancel', () => { if (st?.mode === 'touch') end(true); }, { passive: true });
+      el.addEventListener('pointerdown', (e) => { if (e.pointerType !== 'mouse' || !e.isPrimary) return; start(e.clientX, e.clientY, e.target, 'mouse', e.pointerId); });
+      document.addEventListener('pointermove', (e) => { if (st?.mode === 'mouse' && e.pointerId === st.pid) move(e.clientX, e.clientY, null); });
+      document.addEventListener('pointerup', (e) => { if (st?.mode === 'mouse' && e.pointerId === st.pid) end(false); });
+      document.addEventListener('pointercancel', (e) => { if (st?.mode === 'mouse' && e.pointerId === st.pid) end(true); });
+    },
+    /** 下から出る画面を下に払うと閉じる（いちばん上にいる時だけ） */
+    drag(sheet, close) {
+      this.sheetDrag(sheet, {
+        canStart: (target) => {
+          const ph = document.querySelector('#phone');
+          if (ph?.classList.contains('kb') || sheet.closest('#shade.top-menu')) return false;
+          if (target.closest('input:not(.hx>input),textarea,.dg,.ms,.chips,.who-chips')) return false;
+          return true;
+        },
+        getScrollEl: (target) => {
+          const got = target.closest('#got');
+          if (got && got.scrollHeight > got.clientHeight + 1) return got;
+          return sheet.scrollHeight > sheet.clientHeight + 1 ? sheet : null;
+        },
+        onClose: () => close()
+      });
     }
   };
 })();

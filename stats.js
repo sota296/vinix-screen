@@ -279,23 +279,21 @@ window.Stats = (() => {
     $('#scls').onclick = () => { if (sel >= 0) { sel = -1; nums(); } else setOpen(false); };
 
     const S = $('#s');
-    let gy = null, gx = 0, gdrag = false, gpid = null, noClick = false, ncT = 0;
-    S.addEventListener('click', (e) => { if (noClick) { noClick = false; clearTimeout(ncT); e.stopPropagation(); e.preventDefault(); } }, true);
     S.addEventListener('click', (e) => { if (sel >= 0 && !e.target.closest('button,#sst')) { sel = -1; nums(); } });
-    S.addEventListener('pointerdown', (e) => { if (e.target.closest('#sg,#sst')) return; gy = e.clientY; gx = e.clientX; gdrag = false; gpid = e.pointerId; });
-    S.addEventListener('pointermove', (e) => {
-      if (gy == null || e.pointerId !== gpid) return;
-      const dy = e.clientY - gy, dx = e.clientX - gx;
-      if (!gdrag && dy > 10 && dy > Math.abs(dx)) { gdrag = true; try { S.setPointerCapture(e.pointerId); } catch {} }
-      if (gdrag) S.style.cssText = `transition:none;transform:translateY(${Math.max(0, dy)}px)`;
-    });
-    const endDrag = (e) => {
-      if (gy == null || e.pointerId !== gpid) return;
-      const dy = e.clientY - gy, was = gdrag; gy = null; gdrag = false; gpid = null; S.style.cssText = '';
-      if (was) { noClick = true; clearTimeout(ncT); ncT = setTimeout(() => { noClick = false; }, 120); if (e.type === 'pointerup' && dy > 70) setOpen(false); }
-    };
-    S.addEventListener('pointerup', endDrag);
-    S.addEventListener('pointercancel', endDrag);
+    if (window.Fx?.sheetDrag) {
+      window.Fx.sheetDrag(S, {
+        canStart: () => isOpen && !scr,
+        canMove: () => !scr,
+        getScrollEl: (target) => {
+          const st = target.closest('#sst');
+          if (st && st.scrollHeight > st.clientHeight + 1) return st;
+          const sb = S.querySelector('.sbody');
+          return sb && target.closest('.sbody') && sb.scrollHeight > sb.clientHeight + 1 ? sb : null;
+        },
+        onStartDrag: () => { clearTimeout(hold); },
+        onClose: () => { S.classList.remove('dragging'); S.style.transform = ''; setOpen(false); }
+      });
+    }
     addEventListener('keydown', (e) => {
       if (!isOpen) return;
       if (e.key === 'Escape') setOpen(false);
@@ -317,7 +315,7 @@ window.Stats = (() => {
   /** 朝の出迎え：その日はじめて開いたときだけ（URL指定の用事画面では出さない）。触って閉じるまで、読み直しても出す。 */
   const greet = (u0, goal, wait) => {
     const t = View.M.T, lastOpen = Net.read('lastOpen', ''), open = Net.read('greetOpen', '') === t;
-    if (Net.read('greet', '') === t || (u0 && !open) || goal.place || goal.add || goal.guide || (goal.tab && goal.tab !== '今日')) { Net.write('lastOpen', t); return; }
+    if (Net.read('greet', '') === t || (u0 && !open) || goal.place || goal.add || goal.guide || goal.tidy || (goal.tab && goal.tab !== '今日')) { Net.write('lastOpen', t); return; }
     Net.write('greetOpen', t);
     const hi = document.createElement('button'); hi.id = 'hi'; $('#phone').append(hi);
     const show = () => {

@@ -34,8 +34,8 @@ window.Net = (() => {
     return inner ? new URLSearchParams(inner.replace(/^[^?]*\??/, '')) : q;
   };
   /* どのボタンから開いたか。tab：最初に出すタブ、add：書きこむ画面、place：場所を決める予定（e は予定の印） */
-  const TABS = { today: '今日', tidy: '整理', list: 'リスト', pay: '精算' };
-  const goal = () => { const p = params(), v = p.get('p') || ''; return { key: ['p', 'e', 'f'].map((k) => p.get(k) || '').join(), tab: Object.hasOwn(TABS, v) ? TABS[v] : undefined, add: v === 'add', install: v === 'install', guide: v === 'guide' ? p.get('e') || '-' : '', place: v === 'place' && p.get('e') ? { e: p.get('e'), f: ['from', 'back'].includes(p.get('f')) ? p.get('f') : '', same: p.get('s') === '1' } : null }; };
+  const TABS = { memo: 'メモ', today: '今日', list: 'リスト', pay: '精算' };
+  const goal = () => { const p = params(), v = p.get('p') || ''; return { key: ['p', 'e', 'f'].map((k) => p.get(k) || '').join(), tab: Object.hasOwn(TABS, v) ? TABS[v] : undefined, tidy: v === 'tidy', add: v === 'add', install: v === 'install', guide: v === 'guide' ? p.get('e') || '-' : '', place: v === 'place' && p.get('e') ? { e: p.get('e'), f: ['from', 'back'].includes(p.get('f')) ? p.get('f') : '', same: p.get('s') === '1' } : null }; };
   const installUrl = () => { const d = read('d', ''); return d ? `${location.origin || ''}${location.pathname || ''}?d=${encodeURIComponent(d)}&p=install` : ''; };
   const marked = async (evs, e) => { for (const x of evs) { const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(x.id)); if ([...new Uint8Array(h)].map((b) => b.toString(16).padStart(2, '0')).join('').startsWith(e)) return x; } return null; };
   async function findDoor() {
@@ -190,10 +190,11 @@ window.Net = (() => {
 
   /** 列の先頭から、一度に送れるだけ。同じものへの2つめの変更は、前の答えを待つ。 */
   function head() {
-    if (queue[0].k !== 'change') return queue.slice(0, 1);
+    const k0 = queue[0].k;
+    if (k0 !== 'change' && k0 !== 'pin' && k0 !== 'archive') return queue.slice(0, 1);
     const out = [], ids = new Set();
     for (const q of queue) {
-      if (q.k !== 'change' || ids.has(q.id) || out.length >= BATCH) break;
+      if (q.k !== k0 || ids.has(q.id) || out.length >= BATCH) break;
       ids.add(q.id); out.push(q);
     }
     return out;
@@ -205,6 +206,21 @@ window.Net = (() => {
       const known = part.filter((p) => ref[p.id]);
       const r = known.length ? (await ask({ op: 'change', items: known.map((p) => ({ i: ref[p.id].i, l: ref[p.id].l, from: real(p.from), to: real(p.to), ...(p.y ? { y: 1 } : {}) })) })).r : [];
       return part.map((p) => { const n = known.indexOf(p); return { q: p, id: p.id, r: n < 0 ? { s: 'gone', n: null } : r[n] }; });
+    }
+    if (q.k === 'pin') {
+      const known = part.filter((p) => ref[p.id]);
+      const r = known.length ? (await ask({ op: 'pin', items: known.map((p) => ({ i: ref[p.id].i, pin: !!p.pin })) })).r : [];
+      return part.map((p) => { const n = known.indexOf(p); return { q: p, id: p.id, r: n < 0 ? { s: 'gone', n: null } : r[n] }; });
+    }
+    if (q.k === 'archive') {
+      const known = part.filter((p) => ref[p.id]);
+      const r = known.length ? (await ask({ op: 'archive', items: known.map((p) => ({ i: ref[p.id].i, archive: !!p.archive })) })).r : [];
+      return part.map((p) => { const n = known.indexOf(p); return { q: p, id: p.id, r: n < 0 ? { s: 'gone', n: null } : r[n] }; });
+    }
+    if (q.k === 'countdown') {
+      const { id, rev, from, value } = q;
+      const { r } = await ask({ op: 'countdown', id, rev, from, value });
+      return [{ q, id, r }];
     }
     if (q.k === 'mklist') {
       const r = await ask({ op: 'mklist', name: q.name });
@@ -229,8 +245,8 @@ window.Net = (() => {
         tries = 0;
         out.forEach((o) => { if (o.id && o.r.n) ref[o.id] = { i: o.r.n.i, l: o.r.n.l }; });
         queue = queue.slice(part.length);
-        /* うまくいかなかったものは、その続きの変更も送らない（前提が違うため） */
-        const lost = new Set(out.filter((o) => !['ok', 'same'].includes(o.r.s)).map((o) => o.id || o.q.temp));
+        /* うまくいかなかったものは、その続きの変更も送らない（前提が違うため）。固定(pin)・アーカイブ(archive)の失敗は他の操作を止めない */
+        const lost = new Set(out.filter((o) => o.q.k !== 'pin' && o.q.k !== 'archive' && !['ok', 'same'].includes(o.r.s)).map((o) => o.id || o.q.temp));
         if (lost.size) queue = queue.filter((q) => !lost.has(q.id) && !(q.to && q.to.list && lost.has(q.to.list)));
         saveQ();
         on.result(out);
@@ -238,7 +254,11 @@ window.Net = (() => {
       if (gen === g0) on.idle();
     } catch (e) {
       if (gen !== g0 || e.message === 'stale') return;
-      if (e.message === 'bad') { const part = head(); queue = queue.slice(part.length); saveQ(); on.result(part.flatMap((q) => (q.ids || [q.id]).map((id) => ({ q, id, r: { s: 'failed', n: null } })))); timer = setTimeout(flush, 0); }
+      if (e.message === 'bad') {
+        const part = head(); queue = queue.slice(part.length); saveQ();
+        on.result(part.flatMap((q) => (q.ids || [q.id]).map((id) => ({ q, id, r: { s: q.k === 'pin' || q.k === 'archive' ? 'unsupported' : 'failed', n: null } }))));
+        timer = setTimeout(flush, 0);
+      }
       else { on.stuck(e.message); if (!(isApp() && e.message === 'auth')) timer = setTimeout(flush, WAIT[Math.min(tries++, WAIT.length - 1)]); }
     } finally { if (sending === g0) sending = 0; }
   }
