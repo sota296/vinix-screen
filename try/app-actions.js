@@ -411,7 +411,6 @@ window.AppActions = (() => {
       },
       stats() { Stats.open(); },
       tab(v) { if (v === '整理') { if (M.tab !== '今日') { M.tab = '今日'; M.list = null; M.memoSel = null; M.memoQ = ''; resetFlt?.(); draw(1); } openTidySheet(); return; } if (M.tidyOpen) closeTidySheet(); const same = M.tab === v; if (!same) { if (M.tab === 'リスト') M.back = []; M.memoQ = ''; resetFlt?.(); } const o = ['メモ', '今日', 'リスト', '精算'], dir = Math.sign(o.indexOf(v) - o.indexOf(M.tab)); pos[M.tab] = $('#view').scrollTop; M.tab = v; M.list = null; M.sel = null; M.memoSel = null; M.peek = null; settle(); draw(1); if (same) return; Fx.hop($('nav [aria-current] svg, nav [aria-pressed=true] svg')); $('#view').scrollTop = v === 'メモ' ? $('#view').scrollHeight : (pos[v] || 0); Fx.page($('#view'), dir); Fx.pop($('nav [aria-current] svg')); },
-      span(v) { if (M.span === v) return; M.span = v; settle(); const w = $('.sw'), was = w && getComputedStyle(w).getPropertyValue('--at'); draw(); slide(was); [...$('#view').children].slice([...$('#view').children].indexOf($('.sw')) + 1).forEach((e) => Fx.page(e, v === '今日' ? -1 : 1)); },
       tidy(v) { M.tidy = v; M.sel = null; M.peek = null; settle(); if (!M.tidyOpen) openTidySheet(v); else { draw(1); const tb = $('#tidy-body'); if (tb) tb.scrollTop = 0; } },
       tidyOpen(v) { openTidySheet(v); },
       tidyClose() { closeTidySheet(); },

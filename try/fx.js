@@ -189,43 +189,6 @@ window.Fx = (() => {
       root.addEventListener('pointerup', end); root.addEventListener('pointercancel', end);
       root.addEventListener('click', (e) => { if (eat && e.isTrusted) { e.stopPropagation(); e.preventDefault(); } }, true);
     },
-    /** 今日タブで横スライドすると「今日」⇔「これから」を切り替える。端・丸・シート・縦スクロールとはぶつからない。 */
-    span(root, cur, swap) {
-      let st = null, eat = false;
-      root.addEventListener('pointerdown', (e) => {
-        eat = false; const now = cur(); if (!now || !e.isPrimary || dragging) return;
-        const r = root.getBoundingClientRect();
-        if (e.clientX - r.left < 24 || r.right - e.clientX < 24 || e.target.closest('.chk,.sw,.countdowns,.top,.row[data-id]:not(.p):not(.pick):not(.on)')) return;
-        st = { id: e.pointerId, x0: e.clientX, y0: e.clientY, dx: 0, now, on: false, els: [] };
-      });
-      root.addEventListener('pointermove', (e) => {
-        if (!st || e.pointerId !== st.id) return;
-        const dx = e.clientX - st.x0, dy = e.clientY - st.y0;
-        if (!st.on) {
-          if (Math.abs(dy) > 10 && Math.abs(dy) >= Math.abs(dx) * .8) { st = null; return; }
-          if (Math.abs(dx) <= 14 || Math.abs(dx) <= Math.abs(dy) * 1.6) return;
-          st.on = dragging = true; held?.classList.remove('dn'); held = null;
-          try { root.setPointerCapture(st.id); } catch { /* 台本からのときはない */ }
-          const ch = [...root.children], k = ch.findIndex((x) => x.classList.contains('sw'));
-          st.els = k >= 0 ? ch.slice(k + 1) : [];
-        }
-        st.dx = dx;
-        const good = (st.now === '今日' && dx < 0) || (st.now === 'これから' && dx > 0);
-        const shift = Math.sign(dx) * Math.min(Math.abs(dx) * (good ? .45 : .15), good ? 72 : 24);
-        st.els.forEach((x) => { x.style.transform = `translateX(${shift}px)`; });
-      });
-      root.addEventListener('touchmove', (e) => { if (st?.on && e.cancelable) e.preventDefault(); }, { passive: false });
-      const end = (e) => {
-        if (!st || e.pointerId !== st.id) return;
-        const s = st; st = null; if (!s.on) return;
-        dragging = false; eat = true; setTimeout(() => { eat = false; }, 80);
-        const ok = e.type === 'pointerup' && ((s.now === '今日' && s.dx < -54) || (s.now === 'これから' && s.dx > 54));
-        if (ok) { s.els.forEach((x) => { x.style.transform = ''; }); swap(s.now === '今日' ? 'これから' : '今日'); }
-        else s.els.forEach((x) => { const f = x.style.transform; x.style.transform = ''; go(x, [{ transform: f }, { transform: 'none' }], { duration: 280, easing: SPRING }); });
-      };
-      root.addEventListener('pointerup', end); root.addEventListener('pointercancel', end);
-      root.addEventListener('click', (e) => { if (eat) { e.stopPropagation(); e.preventDefault(); } }, true);
-    },
     /** 画面の切りかえ */
     page(el, dir) { go(el, [{ transform: `translateX(${dir * 22}px)`, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 240, easing: OUT }); },
     /** 数字が、前の数から今の数へ流れる */
