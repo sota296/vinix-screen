@@ -22,6 +22,7 @@ window.Net = (() => {
     write('snap', null);
     write('hist', null);
     write('saw', null);
+    write('listOrder', null);
     write('days', null);
     write('draft', null);
     write('told', null);

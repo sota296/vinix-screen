@@ -292,6 +292,13 @@ window.AppActions = (() => {
       const s = M.sh, typing = /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName), from = s.w === 'pay'; s.w = v; const to = v === 'pay', a = $(to ? '#fp' : '#fa'), b = $(to ? '#fa' : '#fp');
       a.hidden = false; if (typing) field().focus({ preventScroll: true }); b.hidden = true; if (from !== to) Fx.page(a, to ? 1 : -1); bad(''); words(); keepUi();
     };
+    // 写し取り側と同じく、同名のリストが複数あれば選ばない。
+    const mutterList = () => {
+      const hits = M.lists.filter(l => l.n.trim() === 'つぶやき');
+      if (hits.length === 1) return hits[0].i;
+      bad(hits.length ? '「つぶやき」というリストが複数あるモ〜〜' : '「つぶやき」というリストが見つからないモ〜〜');
+      return null;
+    };
     const resetAdd = (s) => {
       s.fix = null; s.raw = false; s.pick = s.dl = '';
       s.autoToday = s.todayPlus && !s.todayOff && s.w === 'my';
@@ -513,7 +520,7 @@ window.AppActions = (() => {
         }
         if (P || D) {
           const end = D ? (ed.due ? `期限 ${fmt(ed.due)}` : '期限なし') : '';
-          const a = P ? (ed.plan ? fmt(ed.plan) : ed.due ? 'やる日なし' : 'Inbox') : end;
+          const a = P ? (ed.plan ? fmt(ed.plan) : ed.due ? '実施日なし' : 'Inbox') : end;
           const ex = [P && end, T && '名前も変えた'].filter(Boolean).join('・');
           const icn = P && ed.plan ? { d: ed.plan } : D && ed.due ? { d: ed.due } : 'none';
           return op({ i: icn, a, x: ex, t: ed.t }, [x.id], () => {
@@ -569,11 +576,12 @@ window.AppActions = (() => {
         if (!['my', 'pay'].includes(v)) {
           s.dl = '';
           const manualToday = s.todayPlus && !s.autoToday && s.plan === M.T;
-          if (!manualToday || v === 'inbox') s.plan = '';
+          if (!manualToday || v === 'inbox' || v === 'mutter') s.plan = '';
           s.autoToday = false;
           if (s.todayPlus && v === 'inbox' && !s.fix) s.todayOff = true;
         }
         show(v); addKeep();
+        if (v === 'mutter') mutterList();
       },
       /* 日を選んだものはタスクになる。もう一度押すと、日付なしに戻る。 */
       aplan(v) { const s = M.sh; if (line().day) s.raw = true; const on = s.w === 'my' && s.plan === v; s.w = 'my'; selectPlan(s, on ? '' : v); bad(''); addKeep(); words(); },
@@ -602,13 +610,15 @@ window.AppActions = (() => {
       add() {
         const s = M.sh; if (performance.now() - (s.at || -999) < 500 && !(s.w === 'pay' ? $('#who').value + $('#what').value + $('#amt').value : $('#ad').value).trim()) return; // ↑の二度押しで閉じない
         if (s.w === 'pay') return A.pay('', $('#fp .send'));
-        const a = line(), dl = s.dl, w = a.day || dl ? 'my' : s.w, plan = a.day ? a.plan : w === 'my' ? s.plan : '';
+        const mutter = s.w === 'mutter', dest = mutter ? mutterList() : s.w;
+        if (mutter && !dest) return;
+        const a = line(), dl = mutter ? '' : s.dl, w = a.day || dl ? 'my' : dest, plan = a.day ? a.plan : w === 'my' ? s.plan : '';
         if (!a.t) return s.got.length ? hide() : bad('何を追加するか書いてモ〜〜', '#ad'); if (a.t.length > 500) return bad('長すぎるモ〜〜。500文字までにしてモ〜〜', '#ad');
         if ((plan && plan < M.T) || (dl && dl < M.T)) return bad('日にちは、今日からあとにしてモ〜〜');
         const to = plan ? dn(plan) : dl ? `期限 ${dn(dl)}` : name(w), id = s.fix || uid();
         const put = () => { const x = find(id) || {}; Object.assign(x, { t: a.t, where: w }); plan ? x.plan = plan : delete x.plan; dl ? x.due = dl : delete x.due; return x; };
         const send = s.fix ? null : [{ k: 'add', op: uid(), to: w, due: plan, titles: [a.t], ids: [id] }, ...(dl ? [{ k: 'change', id, from: { deadline: '' }, to: { deadline: dl } }] : [])];
-        if (op({ i: plan || dl ? { d: plan || dl } : 'list', a: to, x: plan && dl ? `期限 ${dn(dl)}` : '', t: a.t }, s.fix ? [id] : [], () => { const x = put(); if (!s.fix) M.items.push(Object.assign(x, { id, addedAt: ++addSeq, ...(w === 'my' || w === 'inbox' ? { at: atOf(Date.now()) } : {}) })); }, send, 'right', true)) entered(id, { t: a.t, w, plan, dl });
+        if (op({ i: plan || dl ? { d: plan || dl } : 'list', a: to, x: plan && dl ? `期限 ${dn(dl)}` : '', t: a.t }, s.fix ? [id] : [], () => { const x = put(); if (!s.fix) M.items.push(Object.assign(x, { id, addedAt: ++addSeq, ...(w === 'my' || w === 'inbox' ? { at: atOf(Date.now()) } : {}) })); }, send, 'right', true)) entered(id, { t: a.t, w: mutter ? s.w : w, plan, dl });
       },
       un() { const e = $('#amt'); e.value = ''; form(); },
       dir(v, e) { M.sh.f.dir = v; form(); bad(''); Fx.pop(e.querySelector('i')); Fx.buzz(10); },

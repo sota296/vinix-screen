@@ -450,7 +450,7 @@
     if (!M.sh) back = document.activeElement;
     const countdown = n === 'countdown' ? w : null;
     if (n === 'countdown') w = '';
-    const d = M.drafts.add, ok = (v) => v === 'inbox' || v === 'my' || M.lists.some((l) => l.i === v), openL = M.tab === 'リスト' && !M.list && M.openLists?.size === 1 ? [...M.openLists][0] : '', memoAdd = n === 'add' && !w && M.tab === 'メモ';
+    const d = M.drafts.add, ok = (v) => v === 'inbox' || v === 'my' || v === 'mutter' || M.lists.some((l) => l.i === v), openL = M.tab === 'リスト' && !M.list && M.openLists?.size === 1 ? [...M.openLists][0] : '', memoAdd = n === 'add' && !w && M.tab === 'メモ';
     M.sh = { n, i, k, text: d?.t || '', w: memoAdd ? 'inbox' : w || (M.tab === 'リスト' && (M.list || openL)) || (ok(d?.w) ? d.w : 'inbox'), plan: memoAdd ? '' : d?.plan >= M.T ? d.plan : '', dl: memoAdd ? '' : d?.dl >= M.T ? d.dl : '', got: [], fix: null, pick: '', open: -1, f: x ? { ...x } : { dir: '', who: '', what: '', put: '', ...M.drafts.pay } };
     if (plus && n === 'add' && !w && M.tab === '今日') {
       M.sh.todayPlus = true;
@@ -489,7 +489,7 @@
   const addKeep = () => { if (M.sh.fix) return; const t = $('#ad').value; keep('add', t ? { t, w: M.sh.w === 'pay' ? 'inbox' : M.sh.w, plan: M.sh.plan, dl: M.sh.dl, autoToday: M.sh.autoToday } : null); };
   /* 「今日 牛乳を買う」「明日 …」：先頭の言葉と空白を、やる日として読む。札を押すと、書いたとおりの文字に戻る。 */
   const DAY = /^(今日|明日)[ \u3000\t]+(\S.*)$/;
-  const line = () => { const s = $('#ad').value.trim().replace(/\s*\n\s*/g, ' '), m = !M.sh.raw && DAY.exec(s); return m ? { t: m[2], day: m[1], plan: m[1] === '今日' ? M.T : day(1) } : { t: s }; };
+  const line = () => { const s = $('#ad').value.trim().replace(/\s*\n\s*/g, ' '), m = M.sh.w !== 'mutter' && !M.sh.raw && DAY.exec(s); return m ? { t: m[2], day: m[1], plan: m[1] === '今日' ? M.T : day(1) } : { t: s }; };
   /** 札と行き先の印を、いまの中身に合わせる。書く欄には触れない（キーボードを閉じないため）。 */
   let was = '';
   const words = () => {
@@ -574,7 +574,16 @@
       const o = no[0], w = o.r.s, ids = no.map((x) => x.id), h = M.hist.find((x) => x.b.some((q) => ids.includes(q[0])));
       M.redo = null; if (h) M.hist = M.hist.filter((x) => !x.b.some((q) => ids.includes(q[0])));
       const again = ['failed', 'partial'].includes(w), text = o.q.k === 'add' ? no.map((x) => x.q.titles[x.q.ids.indexOf(x.id)]).join('\n') : '';
-      if (text && w !== 'unknown' && !M.drafts.add) keep('add', { t: text, w: o.q.to, plan: o.q.due || '' });
+      const mutter = o.q.k === 'add' && h?.form?.w === 'mutter';
+      if (text && w !== 'unknown' && !M.drafts.add) {
+        keep('add', mutter ? h.form : { t: text, w: o.q.to, plan: o.q.due || '' });
+        if (mutter && M.sh?.n === 'add' && M.sh.w === 'mutter' && !M.sh.fix && !$('#ad').value) {
+          $('#ad').value = text;
+          M.sh.got = M.sh.got.filter(id => !ids.includes(id));
+          $('#got').innerHTML = gotRows();
+          words();
+        }
+      }
       if (o.q.k === 'pay' && w !== 'unknown') keep('pay', o.q.form);
       ops.setRedo(again && o.q.k === 'change' ? { t: '変えた', c: no.map((x) => [x.id, x.q.to]) } : null);
       want = true;
@@ -758,6 +767,7 @@
   }
   if ($('#tidy-body')) Fx.swipe($('#tidy-body'), (e) => [e.querySelector('[data-a=skip]'), e.querySelector('[data-a=plan][data-f=plan]')]);
   Fx.span($('#view'), () => (M.tab === '今日' && !M.sh && !M.tidyOpen && !M.pair && !M.install && !Stats.isOpen() && !$('#hi') ? M.span : ''), (v) => A.span(v));
+  window.ListOrder?.bind($('#view'), () => M.tab === 'リスト' && !M.list && !M.sh && !M.tidyOpen && !M.pair && !M.install && !Stats.isOpen() && !$('#hi') && !Fx.busy(), () => draw());
   Fx.listBack?.($('#view'), () => M.tab === 'リスト' && !!M.list && !M.sh && !M.tidyOpen && !M.pair && !M.install && !Stats.isOpen() && !$('#hi'), () => A.list(''));
   Fx.longPress?.($('#view'), '.memo-row[data-id]:not(.pick):not(.memo-nosel)', (id) => { if (M.tab === 'メモ' && M.memoView !== 'アーカイブ' && !M.memoSel && !M.sh && !M.tidyOpen && !M.pair && !M.install && !Stats.isOpen() && !$('#hi')) A.pin(id); });
   Fx.rowSwipe?.($('#view'), {

@@ -100,7 +100,15 @@ window.Stats = (() => {
   const sumV = (a) => a.reduce((q, c) => q + c.v, 0);
   const lastCell = (p) => { for (let i = p.c.length - 1; i >= 0; i--) if (!p.c[i].f) return p.c[i]; return p.c[0]; };
   const prevCmp = () => {
-    if (u === 3 || sel >= 0 || at === 0) return null;
+    if (sel >= 0) {
+      const c = P[at].c[sel];
+      if (!c.day || c.s <= A || c.s > T || !dayData(c.s)) return null;
+      const prev = dayData(c.s - D);
+      if (!prev) return null;
+      const lbl = `前日 ${md(c.s - D)}`;
+      return { v: prev.v, lbl, co: prev.co, coLbl: lbl };
+    }
+    if (u === 3 || at === 0) return null;
     const p = P[at], pr = P[at - 1], curNow = at === P.length - 1;
     if (pr.s < A) return null;
     if (!curNow) {
