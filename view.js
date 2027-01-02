@@ -80,14 +80,16 @@ window.View = (() => {
   const checkMark = '<i><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12l5 5 11-11"/></svg></i>';
   const chk = (x, say) => {
     const effect = M.finishing.get(x.id), archive = effect?.fromArchive;
-    const done = effect && archive == null && x.hold;
+    if (effect && archive == null && x.done && x.hold) {
+      return `<span class="sw-bg sw-ok hit completed" aria-hidden="true">${ic('ok')}</span><span class="chk">${checkMark}</span>`;
+    }
     const bg = archive == null ? '' : `<span class="sw-bg sw-${archive ? 'unarch' : 'arch'} hit completed" aria-hidden="true">${ic(archive ? 'undo' : 'arch')}</span>`;
-    return bg + `<span class="chk${done ? ' completed' : ''}">${checkMark}<input type="checkbox" switch data-a="done" data-v="${E(x.id)}"${x.done ? ' checked' : ''} aria-label="${say}"></span>`;
+    return bg + `<span class="chk">${checkMark}<input type="checkbox" switch data-a="done" data-v="${E(x.id)}"${x.done ? ' checked' : ''} aria-label="${say}"></span>`;
   };
   /** 押すと iPhone がふるえるボタン。決まる瞬間だけに使う（タブや開く・閉じるには使わない）。 */
   const hx = (b) => `<span class="hx">${b}<input type="checkbox" switch tabindex="-1" aria-hidden="true"></span>`;
   const rowBadge = (x) => {
-    if (x.done) return '';
+    if (x.done && !(x.hold && M.finishing.has(x.id))) return '';
     if (x.due === M.T) return `<span class="pill">${ic('clock')}${x.time ? x.time + 'まで' : '今日まで'}</span>`;
     const p = pastDays(x);
     return p ? `<span class="pill-past${p.due ? '' : ' pill-past-plan'}">${p.d}日過ぎ</span>` : '';
@@ -312,7 +314,7 @@ window.View = (() => {
       const memoDayH = (d) => ({ 0: '今日', '-1': '昨日' }[diff(d)] ?? mdH(d));
       const memoTm = (x) => (x.at && x.at.length >= 16 ? x.at.slice(11, 16) : '');
       const memoRow = (x, inPin) => {
-        if (selecting) {
+        if (selecting && !(x.hold && M.finishing.has(x.id))) {
           if (inPin) return `<li class="row memo-row memo-nosel${x.done ? ' on' : ''}${!isArch && x.pin ? ' pinned' : ''}" data-id="${E(x.id)}" data-memo="1"><span class="chk">${checkMark}</span><div class="b"><span><span class="t">${E(x.t)}</span></span>${memoTm(x) ? `<span class="memo-tm">${E(memoTm(x))}</span>` : ''}</div></li>`;
           const picked = M.memoSel.has(x.id);
           return `<li class="row memo-row pick${picked ? ' picked' : ''}${x.done ? ' on' : ''}${!isArch && x.pin ? ' pinned' : ''}" data-id="${E(x.id)}" data-memo="1"><button class="b" style="padding-left:0" data-a="memoTick" data-v="${E(x.id)}" aria-pressed="${picked}"><span class="chk" style="flex:none">${checkMark}</span><span><span class="t">${E(x.t)}</span></span>${!isArch && x.pin ? `<span class="memo-pin" aria-label="固定済み">${ic('tack')}</span>` : ''}${memoTm(x) ? `<span class="memo-tm">${E(memoTm(x))}</span>` : ''}</button></li>`;

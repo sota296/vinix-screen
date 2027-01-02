@@ -78,11 +78,30 @@ window.Fx = (() => {
       if (calm()) return;
       for (const mark of root.querySelectorAll('.completed')) {
         const row = mark.closest('.row'), box = row.closest('.memo-card,.task-card') || row;
-        const effect = pending.get(row.dataset.id), elapsed = performance.now() - effect.at;
-        mark.style.animationDelay = -elapsed + 'ms';
-        const h = box.offsetHeight + 'px';
-        box.animate([{ height: h, minHeight: h, opacity: 1 }, { height: '0px', minHeight: '0px', opacity: 0 }],
-          { duration: 150, delay: effect.wait - elapsed, easing: OUT, fill: 'forwards' });
+        const effect = pending.get(row.dataset.id);
+        if (!effect) continue;
+        const elapsed = performance.now() - effect.at, done = effect.fromArchive == null;
+        const h = box.offsetHeight + 'px', end = { height: '0px', minHeight: '0px' };
+        if (done) {
+          // カード間の隙間も一緒に詰める。再描画では離した位置からの経過時間を引く。
+          if (box !== row && box.parentElement.children.length > 1) end.marginBottom = '-' + getComputedStyle(box.parentElement).rowGap;
+          const slideMs = 160;
+          if (elapsed < slideMs) {
+            const w = row.offsetWidth, slide = { duration: slideMs, delay: -elapsed, easing: OUT, fill: 'both' };
+            row.classList.add('sw-out');
+            row.classList.remove('on');
+            for (const part of row.querySelectorAll(':scope > .chk, :scope > .b')) {
+              part.animate([{ transform: `translateX(${effect.dx}px)` }, { transform: `translateX(${Math.max(w, effect.dx)}px)` }], slide);
+            }
+            // 払い中の印の中心は左余白20px＋幅22pxの半分。
+            mark.querySelector('svg').animate([{ transform: `translateX(${31 - w / 2}px) scale(.65)` }, { transform: 'none' }], slide);
+          }
+        } else {
+          mark.style.animationDelay = -elapsed + 'ms';
+          end.opacity = 0;
+        }
+        box.animate([{ height: h, minHeight: h, opacity: 1 }, end],
+          { duration: effect.collapse, delay: effect.wait - elapsed, easing: OUT, fill: done ? 'both' : 'forwards' });
       }
     },
     /** 片づけた回数を続きで数える */
@@ -279,7 +298,7 @@ window.Fx = (() => {
       };
       const collapseAndRun = (s, dir, mode) => {
         // 完了は丸と同じく即座に反映し、描き直した行で印を見せる。
-        if (dir > 0) { cleanup(s); opts.onDone(s.id); return; }
+        if (dir > 0) { cleanup(s); opts.onDone(s.id, s.dx); return; }
         if ((mode === 'archive' || mode === 'unarchive') && opts.onArchive) {
           cleanup(s); opts.onArchive(s.id); return;
         }
@@ -343,6 +362,7 @@ window.Fx = (() => {
             st.bg.className = 'sw-bg ' + cls;
             st.bg.innerHTML = `<svg class="i"><use href="${ico}"/></svg>`;
           }
+          if (d > 0) st.bg.style.setProperty('--pull', Math.min(dx / th, 1));
           st.bg.classList.toggle('hit', !!st.arm);
         }
         if (st.arm && st.arm !== was) buzz(st.arm > 0 ? 18 : 14);

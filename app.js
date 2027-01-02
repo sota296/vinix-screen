@@ -554,6 +554,14 @@
         if (k >= 0 && !['ok', 'same'].includes(o.r.s)) { if (o.q.archive) delete M.items[k].arch; else M.items[k].arch = 1; }
         return;
       }
+      if (o.q.k === 'change' && o.q.to?.done && !o.q.to.deleted && no.includes(o)) {
+        M.finishing.delete(o.id);
+        // 保存失敗で現在の行も返らなかった場合は、完了直前の控えに戻す。
+        if (!o.r.n && o.r.s === 'failed' && k >= 0) {
+          const before = M.hist.find(h => h.b.some(([id]) => id === o.id));
+          if (before?.rowDone) { M.items[k] = { ...before.b[0][1] }; return; }
+        }
+      }
       if (o.r.n) { const x = fromServer(o.r.n, o.id); if (k >= 0) { if (M.items[k].hold && x.done) x.hold = true; if (M.items[k].addedAt) x.addedAt = M.items[k].addedAt; if (!x.at && M.items[k].at) x.at = M.items[k].at; M.items[k] = x; } else M.items.push(x); } else if (k >= 0 && no.includes(o)) M.items.splice(k, 1);
     });
     M.offline = false; M.stop = '';
@@ -760,7 +768,7 @@
       if (M.tab === 'メモ') return !x.bad && !x.kl && !x.pin && !r?.closest?.('.pin-bar') ? 'archive' : '';
       return 'del';
     },
-    onDone: (id) => A.swipeDone(id),
+    onDone: (id, dx) => A.swipeDone(id, dx),
     onArchive: (id) => A.archive(id, 'swipe'),
     onDel: (id) => A.del('', { dataset: { i: id } })
   });
