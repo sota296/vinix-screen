@@ -148,7 +148,7 @@ window.AppActions = (() => {
       const swipe = source === 'swipe' || source === 'memoBulk';
       a = a.filter(find); if (!a.length) return draw();
       const xs = a.map(find), left = score().left, wasOn = streak().on, pay = xs[0].where === 'pay', h0 = M.hist[0], m = !swipe && h0?.run === true && !pay && !$('#toast').hidden && performance.now() - h0.at < 8000;
-      const effect = (source === 'swipe' || source === 'check') && !pay && (!M.tidyOpen || M.mode !== 'one') && { wait: 300, collapse: 200, dx, arch: xs[0].arch === 1 || xs[0].arch === true, at: performance.now() };
+      const effect = (source === 'swipe' || source === 'check') && !pay && (!M.tidyOpen || M.mode !== 'one') && { wait: 450, collapse: 200, dx, arch: xs[0].arch === 1 || xs[0].arch === true, at: performance.now() };
       if (!op({ i: 'ok', a: pay ? '精算済み' : xs.length > 1 ? `${xs.length}件完了` : '完了', t: xs.length > 1 ? xs.map(title).join('、') : nm(a) }, a, () => xs.forEach((x) => { if (a.length === 1) take(x); x.done = hm(Date.now()); delete x.arch;
         if (effect) { showMark(x.id, effect); x.hold = true; }
         else if (!swipe && (M.mode !== 'one' || !M.tidyOpen)) x.hold = true; }), undefined, 'right')) return;
