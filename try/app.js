@@ -13,6 +13,7 @@
   /* ---- 中身 ---- */
   const fromServer = (n, id) => {
     const x = { id, t: n.t, where: n.w };
+    if (n.noCount) x.noCount = true;
     if (n.p) x.plan = n.p; if (n.d) x.due = n.d; if (n.h) x.time = n.h; if (n.s) x.late = n.s; if (n.g) x.hint = n.g;
     if (n.c) x.done = n.c; if (n.k) x.kl = 1; if (n.r) x.rep = 1; if (n.x) x.bad = 1;
     if (n.m) x.at = n.m; if (n.f) x.pin = 1; if (n.z === 1 || n.z === true) x.arch = 1;
