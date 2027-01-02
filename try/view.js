@@ -6,7 +6,7 @@ window.View = (() => {
   const jst = (ms) => new Date(ms + 324e5), iso = (d) => d.toISOString().slice(0, 10);
   const dayOf = (ms) => iso(jst(ms)), hm = (ms) => { const d = jst(ms); return d.getUTCHours() + ':' + pad(d.getUTCMinutes()); };
   const atOf = (ms) => { const d = jst(ms); return `${iso(d)}T${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`; };
-  const M = { yaguraLink: '', countdowns: [], notices: [], readNotices: new Set(), readMail: new Set(), span: '今日', T: dayOf(Date.now()), items: [], evs: [], lists: [], ask: false, hist: [], tab: '今日', memoView: 'メモ', memoSel: null, memoQ: '', tidy: '遅延', tidyOpen: false, list: null, skip: [], sel: null, mode: 'one', all: false, sh: null, drafts: {}, offline: false, loading: true, at: 0, days: [], streak: null, peak: 0, open: new Set(), openLists: new Set(), pinOpen: false, tidySeen: [], peek: null, tells: [], ti: 0, back: [], front: null, waiting: 0, stop: '', app: false, pair: false, install: false, inst: false, flt: { open: '', on: false, span: '', from: '', to: '', list: '', st: '' } };
+  const M = { yaguraLink: '', countdowns: [], notices: [], readNotices: new Set(), readMail: new Set(), span: '今日', T: dayOf(Date.now()), items: [], evs: [], lists: [], ask: false, hist: [], tab: '今日', memoView: 'メモ', memoSel: null, memoQ: '', tidy: '遅延', tidyOpen: false, tidyIds: null, tidyDone: [], list: null, skip: [], sel: null, mode: 'one', all: false, sh: null, drafts: {}, offline: false, loading: true, at: 0, days: [], streak: null, peak: 0, open: new Set(), openLists: new Set(), pinOpen: false, tidySeen: [], peek: null, tells: [], ti: 0, back: [], front: null, waiting: 0, stop: '', app: false, pair: false, install: false, inst: false, flt: { open: '', on: false, span: '', from: '', to: '', list: '', st: '' } };
   const num = (s) => Date.parse(s + 'T00:00:00Z'), diff = (s) => Math.round((num(s) - num(M.T)) / 864e5), day = (n) => iso(new Date(num(M.T) + n * 864e5));
   const md = (s) => { const d = new Date(num(s)); return `${d.getUTCMonth() + 1}/${d.getUTCDate()}(${'日月火水木金土'[d.getUTCDay()]})`; };
   const wcls = (w) => (w === 0 ? 'sun' : w === 6 ? 'sat' : '');
@@ -99,7 +99,9 @@ window.View = (() => {
   const sec = (h, n, rows, red) => (rows ? `<section><h2${red ? ' class="red"' : ''}>${h}${n !== '' ? `<span>${n}件</span>` : ''}</h2><ul class="card">${rows}</ul></section>` : '');
   const banner = () => {
     const say = M.stop || (M.offline && `つながらないモ〜〜。${M.at ? hm(M.at) + ' の内容を出しています。' : ''}${M.waiting ? `まだ送れていない操作が${M.waiting}件あります。` : ''}`);
-    return say ? `<div class="off" role="alert"><span>${say}</span><button class="plain" data-a="online">つなぎ直す</button></div>` : '';
+    const held = window.Net?.held?.();
+    const notice = held ? `<div class="off" role="alert"><span>保存できなかった操作が${held}件</span><button class="plain" data-a="retryHeld">もう一度送る</button></div>` : '';
+    return notice + (say ? `<div class="off" role="alert"><span>${say}</span><button class="plain" data-a="online">つなぎ直す</button></div>` : '');
   };
   /* VINIX の顔。大きな節目と、何もないときだけに出す（ふだんの画面では、じゃまにならないように）。 */
   /* VINIX（M6-B）。体の下が画像の下の端で切れているので、必ずカードのふちに立たせる。wave=手をふる、joy=両手をあげる、rest=ほおづえ */
@@ -301,11 +303,14 @@ window.View = (() => {
   const countdownTiles = () => {
     const rows = M.countdowns.filter(x => x.date >= M.T).sort((a, b) => a.date.localeCompare(b.date));
     if (!rows.length) return '';
-    return `<div class="countdowns" role="group" aria-label="残り日数">${rows.map(x => {
+    const tile = x => {
       const n = diff(x.date);
-      const tone = n <= 2 ? 'red' : n <= 7 ? 'orange' : 'green';
+      const tone = n <= 2 ? 'red' : n <= 7 ? 'orange' : 'gray';
       return `<button data-a="countdown" data-tone="${tone}" data-v="${E(x.id)}" aria-label="${E(x.name)}、${n ? 'あと' + n + '日' : '今日'}" class="${!n ? 'now' : n >= 10000 ? 'far' : n >= 1000 ? 'long' : ''}"><span>${E(x.name)}</span><strong>${n ? n + '<small>日</small>' : '今日'}</strong></button>`;
-    }).join('')}</div>`;
+    };
+    const rest = rows.slice(1);
+    const strip = rest.length ? `<div class="countdown-strip${rest.length > 3 ? ' scrollable' : ''}">${rest.map(tile).join('')}</div>` : '';
+    return `<div class="countdowns" role="group" aria-label="残り日数">${tile(rows[0])}${strip}</div>`;
   };
   const V = {
     メモ() {
@@ -575,14 +580,36 @@ ${trip && !unresolved ? `<ul class="card" style="margin-top:20px">${[['行き', 
     memoDel: (x, i) => { const n = i ? i.split(',').filter(Boolean).length : 0; return ['', `<button class="btn danger" data-a="del" data-i="${E(i)}">${n}件を削除</button>`]; },
     help: () => Guide.view()
   };
+  const batchItems = () => (Array.isArray(M.tidyIds) ? M.tidyIds.map(find).filter((x) => x && !x.done && x.where !== 'mail' && !(M.tidyDone || []).includes(x.id)) : []);
   const tidyParts = () => {
-    const { tidy, sel, mode, skip } = M, tot = rest();
+    const { tidy, sel, mode, skip } = M, isBatch = Array.isArray(M.tidyIds) && M.tidyIds.length > 0;
+    const peekIdx = M.peek != null ? M.peek : -1;
+    const canBack = (isBatch || mode === 'one') && M.tidySeen.length > 0 && (peekIdx < 0 || peekIdx < M.tidySeen.length - 1);
+    const backBtn = canBack ? `<button class="x" data-a="tidyBack" aria-label="前のカードを見る">${ic('back')}</button>` : '';
+    if (isBatch) {
+      const q = batchItems(), tot = q.length, batchTotal = Math.max(M.peak, tot + (M.tidyDone || []).length, M.tidyIds.length);
+      let b;
+      if (peekIdx >= 0 && M.tidySeen[peekIdx]) {
+        const ps = M.tidySeen[peekIdx], cur = find(ps.id), titleTxt = cur ? cur.t : ps.t, metaTxt = cur ? sub(cur, 0, 1) : ps.meta;
+        const stTxt = !cur ? '削除済み' : cur.done ? '完了' : cur.where === 'my' ? (cur.plan ? dn(cur.plan) : cur.due ? '期限 ' + dn(cur.due) : '日付なし') : name(cur.where);
+        b = `<div class="deck"><div class="card one peek"><div class="mid"><div class="peek-bar"><span>前のカード</span></div><div class="ttl"><p class="big${titleTxt.length > 28 ? ' long' : ''}">${E(titleTxt)}</p>${metaTxt ? `<p class="meta" style="font-size:16px">${metaTxt}</p>` : ''}<p class="meta" style="margin-top:8px">${E(stTxt)}</p></div><div class="g2 act one-acts">${canBack ? `<button class="btn" data-a="tidyBack">さらに前</button>` : '<span></span>'}<button class="btn go" data-a="tidyPeekEnd">今のカードへ</button></div></div></div></div>`;
+      } else if (!q.length) {
+        b = M.loading ? none('読んでいるモ〜〜') : `<div class="card lap perch">${vx('joy')}<p class="big">終わったモ〜〜</p><p class="meta">今回の分はすべて見終わりました</p><button class="btn go" data-a="tidyClose">閉じる</button></div>`;
+      } else {
+        const x = [...q.filter((y) => y.id === M.front), ...q.filter((y) => y.id !== M.front)][0], u = sub(x, 0, 1), id = E(x.id);
+        const nx = q.find((y) => y !== x);
+        const canDue = !x.kl && !x.rep;
+        const hero = `<div class="g2 one-hero"><button class="btn go" data-a="plan" data-f="plan" data-i="${id}" data-v="${M.T}">今日</button><button class="btn go" data-a="plan" data-f="plan" data-i="${id}" data-v="${day(1)}">明日</button></div>`;
+        const subActs = `<div class="${canDue ? 'g2 ' : ''}one-sub"><button class="btn" data-a="sheet" data-v="date" data-i="${id}">その他</button>${canDue ? `<button class="btn ls" data-a="sheet" data-v="ddate" data-i="${id}">${ic('cal')}期限</button>` : ''}</div>`;
+        b = `<div class="deck"><div class="card one" data-tidy-id="${id}"><div class="mid"><div class="ttl"><p class="big${x.t.length > 28 ? ' long' : ''}">${E(x.t)}</p>${u ? `<p class="meta" style="font-size:16px">${u}</p>` : ''}</div><div class="one-acts">${hero}${subActs}<div class="g3 act"><button class="btn" data-a="skip" data-i="${id}">日付なし</button><button class="btn" data-a="done" data-v="${id}">完了</button><button class="btn del" data-a="del" data-i="${id}"${x.rep ? ' disabled' : ''}>削除</button></div></div></div></div>${nx ? `<div class="card next" aria-hidden="true"><p class="big">${E(nx.t)}</p></div>` : ''}</div>`;
+      }
+      const head = top(`整理${M.at || tot ? `<span class="tidy-tot" aria-label="残り${tot}件">${tot}</span>` : ''}`, '', '', 0, backBtn) + (batchTotal ? gauge(batchTotal - tot, batchTotal, `整理の進み。あと${tot}件`) : '');
+      return { head, body: b };
+    }
+    const tot = rest();
     M.peak = Math.max(M.peak, tot);
     let q = G[tidy](), b;
     const seg = `<div class="seg">${TIDY.map((k) => `<button data-a="tidy" data-v="${k}" aria-pressed="${k === tidy}">${k}<span>${cnt(G[k]())}</span></button>`).join('')}</div>`;
-    const peekIdx = M.peek != null ? M.peek : -1;
-    const canBack = mode === 'one' && M.tidySeen.length > 0 && (peekIdx < 0 || peekIdx < M.tidySeen.length - 1);
-    const backBtn = canBack ? `<button class="x" data-a="tidyBack" aria-label="前のカードを見る">${ic('back')}</button>` : '';
     const sw = `${backBtn}<button class="plain" data-a="mode">${mode === 'one' ? '一覧' : '1件ずつ'}</button>`;
     const bar = mode === 'one' || !q.length ? '' : `<div class="bar">${sel ? `<button class="plain" data-a="selall">全部選ぶ</button><span class="num" role="status">${sel.size ? sel.size + '件' : ''}</span>` : '<span></span>'}<button class="plain" data-a="select">${sel ? 'やめる' : '選択'}</button></div>`;
     if (mode === 'one') q = q.filter((x) => !x.done);
@@ -606,5 +633,5 @@ ${trip && !unresolved ? `<ul class="card" style="margin-top:20px">${[['行き', 
     return { head, body: b };
   };
 
-  return { tidyButton, note, memo, M, V, S, G, E, tells, ic, cnt, rest, dueBadge, TIDY, tidyParts, kindOf, chips, pickCal, recentWho, gotRows, chain, hx, payText, kept, sub, pastDays, row, score, DIR, vx, season, streak, fin, live, late, find, name, day, dayOf, hm, atOf, md, dn, diff, yen, taskInit, taskDirty, fltActive, fltRange, filterItems, fltBarHtml, fltPopHtml, qwrapHtml, memoBulkHtml, canMemoPin, canMemoArch, canMemoUnarch, canMemoDone, canMemoDel };
+  return { tidyButton, note, memo, M, V, S, G, E, tells, ic, cnt, rest, dueBadge, TIDY, tidyParts, batchItems, kindOf, chips, pickCal, recentWho, gotRows, chain, hx, payText, kept, sub, pastDays, row, score, DIR, vx, season, streak, fin, live, late, find, name, day, dayOf, hm, atOf, md, dn, diff, yen, taskInit, taskDirty, fltActive, fltRange, filterItems, fltBarHtml, fltPopHtml, qwrapHtml, memoBulkHtml, canMemoPin, canMemoArch, canMemoUnarch, canMemoDone, canMemoDel };
 })();

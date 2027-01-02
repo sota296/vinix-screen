@@ -55,21 +55,43 @@ window.AppActions = (() => {
       if (!x) return;
       M.tidySeen = [{ id, t: x.t, meta: View.sub(x, 0, 1) }, ...M.tidySeen.filter((s) => s.id !== id)].slice(0, 30);
     };
+    const saveBatchDone = () => {
+      if (!M.tidyIds?.length) return;
+      const key = M.tidyIds.join(','), all = Object.assign({}, Net.read?.('batchDone', {}) || {});
+      all[key] = { at: Date.now(), ids: (M.tidyDone || []).slice() };
+      Object.keys(all).sort((a, b) => (all[b]?.at || 0) - (all[a]?.at || 0)).slice(20).forEach((k) => delete all[k]);
+      Net.write?.('batchDone', all);
+    };
+    const markBatchDone = (ids) => {
+      if (!M.tidyIds?.length || !ids?.length) return;
+      const next = new Set(M.tidyDone || []);
+      ids.forEach((id) => { if (M.tidyIds.includes(id)) next.add(id); });
+      M.tidyDone = [...next];
+      saveBatchDone();
+    };
+    const unmarkBatchDone = (ids) => {
+      if (!M.tidyIds?.length || !ids?.length) return;
+      const drop = new Set(ids);
+      M.tidyDone = (M.tidyDone || []).filter((id) => !drop.has(id));
+      saveBatchDone();
+    };
     /** ids: 変えるもの。fn: 画面の中身を変える。extra: 先に送るもの（追加・精算・新しいリスト） */
     const op = (msg, ids, fn, extra, where = 'right', stay = false) => {
       if (stopped()) return false;
       if (!stay && ids.length === 1) recordSeen(ids);
       const b = now(ids), had = new Set(M.items.map((x) => x.id)), one = M.sh || (M.tidyOpen && M.mode === 'one');
+      const batchId = M.tidyOpen && M.tidyIds && !stay && ids.length === 1 ? ids[0] : '';
       fn();
+      if (batchId) markBatchDone([batchId]);
       if (M.sel) M.sel = null; if (M.memoSel) M.memoSel = null; if (ids.length === 1) keep('task' + ids[0]);
       M.items.forEach((x) => had.has(x.id) || b.push([x.id, null]));
-      const h = { n: msg, t: `${msg.t}　${msg.a}`, b, extra, way: where, ms: Date.now() }; M.redo = null;
+      const h = { n: msg, t: `${msg.t}　${msg.a}`, b, extra, way: where, ms: Date.now(), ...(batchId ? { batchId } : {}) }; M.redo = null;
       M.hist.unshift(h); M.hist.length = Math.min(M.hist.length, 60);
       if (M.sh && !stay) hide(false);
       Net.push([].concat(extra || []).concat(ids.flatMap((id, n) => change(id, b[n][1], M.items.find((x) => x.id === id)))));
       const next = extra && !ids.length ? () => {} : Fx.card(where); M.front = null; // 追加は、後ろの札を動かさない
       if (!b.length) M.hist.shift(); // 新しいリストだけのときは、戻すものがない
-      Stats.dirty(); snap(); draw(); if (!stay) toast(msg, b.length ? UN : ''); if (one && M.tidyOpen) { if (!stay) Fx.buzz(10); next(); if (where === 'right' && !extra) { if (!cnt(G[M.tidy]())) Fx.party(); } }
+      Stats.dirty(); snap(); draw(); if (!stay) toast(msg, b.length ? UN : ''); if (one && M.tidyOpen) { if (!stay) Fx.buzz(10); next(); if (where === 'right' && !extra) { if (M.tidyIds ? !View.batchItems().length : !cnt(G[M.tidy]())) Fx.party(); } }
       if (one && !stay) lock = performance.now() + 450; // 画面が入れかわった直後は、二度押しを受けない
       return true;
     };
@@ -93,7 +115,7 @@ window.AppActions = (() => {
     const toast2 = (n, b) => toast(n, b, M.tidyOpen && M.mode === 'one' ? 5000 : 8000);
     /** 戻したのを取り消す。次に何かを変えるまで、直前の1回だけ。 */
     const redoIt = () => {
-      const r = M.redo; if (!r) return hush(); if (stopped()) return; M.redo = null; const b = now(r.a.map((q) => q[0])); restore(r.a); r.l.forEach((g) => { if (g.skip) M.skip.push(g.skip); });
+      const r = M.redo; if (!r) return hush(); if (stopped()) return; M.redo = null; const b = now(r.a.map((q) => q[0])); restore(r.a); r.l.forEach((g) => { if (g.skip) M.skip.push(g.skip); if (g.batchId) markBatchDone([g.batchId]); });
       M.hist = r.l.concat(M.hist); M.front = null; Net.push(b.flatMap(([id, x], n) => change(id, x, r.a[n][1]))); Stats.dirty(); snap(); if (M.sh) hide(); draw(); const y = r.a.length === 1 && r.a[0][1]; toast2({ i: 'undo', a: '戻すのをやめた', t: r.n.t, w: y && !y.done ? `<b>${E(at(y))}</b>のままです` : '' }, '');
     };
     /** k番目の操作を戻す。同じものをあとで変えていたら、それも一緒に、新しい順に戻す。 */
@@ -102,11 +124,12 @@ window.AppActions = (() => {
       const c = lot ? [...new Set(M.hist.flatMap((x, j) => (x.g === h.g ? chain(j) : [])))] : chain(k);
       if (c.length > 1 && !lot && e?.dataset.f !== 'all') { M.sh.open = M.sh.open === k ? -1 : k; const y = $('#sheet').scrollTop; drawSheet(1); $('#sheet').scrollTop = y; return; }
       if (stopped()) return;
-      const seen = new Set([...document.querySelectorAll('#view [data-id], #tidy-body [data-id]')].map((x) => x.dataset.id)), ids = h.skip ? [h.skip] : h.b.map((q) => q[0]), { l, a, z } = roll(c);
-      const say = told2(a.map((q, n) => [q[1], z[n][1]]), h.skip && l.length < 2 ? find(h.skip) : null);
+      const seen = new Set([...document.querySelectorAll('#view [data-id], #tidy-body [data-id]')].map((x) => x.dataset.id)), ids = h.skip ? [h.skip] : h.batchId && !h.b.length ? [h.batchId] : h.b.map((q) => q[0]), { l, a, z } = roll(c);
+      l.forEach((g) => { if (g.batchId) unmarkBatchDone([g.batchId]); });
+      const say = told2(a.map((q, n) => [q[1], z[n][1]]), h.skip && l.length < 2 ? find(h.skip) : h.batchId && !h.b.length && l.length < 2 ? find(h.batchId) : null);
       const hn = h.n || { i: 'undo', a: h.t, t: '' }; M.redo = { n: l.length > 1 ? { ...hn, t: `${hn.t} など${l.length}つ` } : hn, l, a };
       /* 整理では、戻した札をいちばん前に出し、出ていった方から帰らせる */
-      const at = M.tidyOpen && M.mode === 'one' && [M.tidy, ...TIDY].find((k) => G[k]().some((x) => x.id === ids[0] && !x.done)); if (at) { M.tidy = at; M.front = ids[0]; }
+      const at = M.tidyOpen && M.mode === 'one' && (M.tidyIds ? (View.batchItems().some((x) => x.id === ids[0]) ? M.tidy : null) : [M.tidy, ...TIDY].find((k) => G[k]().some((x) => x.id === ids[0] && !x.done))); if (at) { M.tidy = at; M.front = ids[0]; }
       const rowSel = (i) => $(M.tidyOpen ? `#tidy-body [data-id="${CSS.escape(i)}"]` : `#view [data-id="${CSS.escape(i)}"]`);
       if (M.sh) hide(); draw(); if (at) Fx.back(h.way); else Fx.home(ids.filter((i) => !seen.has(i)).map(rowSel));
       again = l.length > 1 ? null : h.form;
@@ -521,7 +544,7 @@ window.AppActions = (() => {
         }
         if (P || D) {
           const end = D ? (ed.due ? `期限 ${fmt(ed.due)}` : '期限なし') : '';
-          const a = P ? (ed.plan ? fmt(ed.plan) : ed.due ? '実施日なし' : 'Inbox') : end;
+          const a = P ? (ed.plan ? fmt(ed.plan) : ed.due ? (M.tidyIds ? '実施なし' : '実施日なし') : 'Inbox') : end;
           const ex = [P && end, T && '名前も変えた'].filter(Boolean).join('・');
           const icn = P && ed.plan ? { d: ed.plan } : D && ed.due ? { d: ed.due } : 'none';
           return op({ i: icn, a, x: ex, t: ed.t }, [x.id], () => {
@@ -541,6 +564,13 @@ window.AppActions = (() => {
       skip(v, e) {
         const i = e.dataset.i, x = find(i); if (!x) return draw(); hush();
         recordSeen([i]);
+        if (M.tidyOpen && M.tidyIds) {
+          markBatchDone([i]);
+          M.hist.unshift({ n: { i: 'none', a: '日付なし', t: x.t }, t: `${x.t}　日付なし`, ms: Date.now(), b: [], way: 'left', batchId: i }); M.hist.length = Math.min(M.hist.length, 60);
+          M.front = null; const next = Fx.card('left'); snap(); draw(); next();
+          lock = performance.now() + 450;
+          return;
+        }
         M.hist.unshift({ n: { i: 'r', a: 'スキップ', t: x.t }, t: `${x.t}　スキップ`, ms: Date.now(), b: [], way: 'left', skip: i }); M.hist.length = Math.min(M.hist.length, 60);
         M.front = null; M.skip = [...M.skip.filter((y) => y !== i), i]; const next = Fx.card('left'); snap(); draw(); next();
       },
@@ -739,6 +769,7 @@ window.AppActions = (() => {
           pairing = false;
         }
       },
+      retryHeld() { Net.retryHeld(); },
       online() { M.offline = false; M.stop = ''; load(); }
     };
 

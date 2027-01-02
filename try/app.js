@@ -33,12 +33,69 @@
 
   const validNotices = (xs) => Array.isArray(xs) ? xs.filter(x => x?.id != null && typeof x.title === 'string' &&
     typeof x.url === 'string' && (x.url.startsWith('https://claude.ai/') || x.url.startsWith('claude://'))) : [];
+  // 控えを書き終える前に閉じても、送る題名から精算額を復元できる。
+  function payment(title) {
+    const m = /^(.+) \/ (請求|支払い) \/ (?:未定|([\d,]+)円(?:×(\d+))?)$/.exec(title);
+    if (!m) return {};
+    const unit = m[3]?.replace(/,/g, '');
+    return { who: m[1], dir: m[2], amt: unit ? Number(unit) * Number(m[4] || 1) : null,
+      put: unit ? unit + (m[4] ? '×' + m[4] : '') : '' };
+  }
+
+  // 新しい行のうち操作した項目だけを上書き。読み込み対象から外れた行は控えから補う。
+  function overlay(previous, today) {
+    const entries = Net.entries?.();
+    if (!entries?.length) return;
+    const old = new Map(previous.map(x => [x.id, x]));
+    const items = new Map(M.items.map(x => [x.id, x]));
+    for (const q of entries) {
+      if (q.k === 'mklist') {
+        if (!M.lists.some(l => l.i === q.temp)) M.lists.push({ i: q.temp, n: q.name });
+      } else if (q.k === 'countdown') {
+        M.countdowns = M.countdowns.filter(x => x.id !== q.id);
+        if (q.value) M.countdowns.push({ id: q.id, rev: q.rev, ...q.value });
+      } else if (q.k === 'add' || q.k === 'pay') {
+        q.ids.forEach((id, n) => {
+          const x = q.k === 'pay' ? { where: 'pay', reg: old.get(id)?.reg || today, t: q.title, what: q.what, ...payment(q.title), ...q.form }
+            : { where: Net.listId(q.to), t: q.titles[n], ...(q.due ? { plan: q.due } : {}) };
+          items.set(id, { ...old.get(id), id, ...x });
+        });
+      } else {
+        const prev = old.get(q.id);
+        const x = items.get(q.id) || (prev && { ...prev });
+        if (!x) continue;
+        items.set(q.id, x);
+        if (q.k === 'pin') { if (q.pin) x.pin = 1; else delete x.pin; continue; }
+        if (q.k === 'archive') { if (q.archive) x.arch = 1; else delete x.arch; continue; }
+        const t = q.to;
+        if (t.deleted) { items.delete(q.id); continue; }
+        if (t.list) x.where = Net.listId(t.list);
+        if ('title' in t) {
+          x.t = t.title;
+          if (x.where === 'pay') Object.assign(x, payment(t.title));
+        }
+        if ('what' in t) x.what = t.what;
+        if ('due' in t) { if (t.due) x.plan = t.due; else delete x.plan; delete x.late; }
+        if ('deadline' in t) { if (t.deadline) x.due = t.deadline; else delete x.due; }
+        if ('done' in t) {
+          if (t.done) { x.done = prev?.done || x.done || '済み'; if (prev?.hold) x.hold = true; }
+          else { delete x.done; delete x.hold; }
+        }
+        if (t.list || t.done || t.due || t.deadline) delete x.arch;
+        if (q.y) x.wish = 1;
+      }
+    }
+    M.items = [...items.values()];
+  }
+
   const applyLoad = (r) => {
+    const previous = M.items;
     const held = new Set(M.items.filter((x) => x.hold).map((x) => x.id));
     M.items = r.items.map((n) => { const x = fromServer(n, Net.localId(n)); if (x.done && held.has(x.id)) x.hold = true; return x; });
     M.yaguraLink = r.yaguraLink?.startsWith('https://sota296.github.io/yagura/#') ? r.yaguraLink : '';
     M.notices = validNotices(r.notices);
-    M.countdowns = r.countdowns || []; M.lists = r.lists; backs(r); if (M.list && !M.lists.some((l) => l.i === M.list)) M.list = null;
+    M.countdowns = r.countdowns || []; M.lists = r.lists; backs(r); overlay(previous, r.today);
+    if (M.list && !M.lists.some((l) => l.i === M.list)) M.list = null;
     if (M.flt.list && !M.lists.some((l) => l.i === M.flt.list)) M.flt.list = '';
     if (M.sel) { M.sel = new Set([...M.sel].filter(find)); }
     if (M.memoSel) { M.memoSel = new Set([...M.memoSel].filter(find)); }
@@ -72,16 +129,19 @@
   };
 
   /** 全部読み直す。保存待ちがあるあいだは、終わってから読む。 */
+  let saved = 0;
   async function load() {
     if (M.install || M.pair) return;
     const g0 = Net.gen();
-    if (reading === g0 || Net.size()) { want = true; if (Net.size()) Net.flush(); return; }
+    if (Net.size()) Net.flush();
+    if (reading === g0) { want = true; return; }
+    const before = saved;
     reading = g0; want = false; M.loading = true; M.T = dayOf(Date.now()); redraw();
     const evs = loadEvents();
     try {
       const r = await Net.ask({ op: 'load' });
       if (Net.gen() !== g0) return;
-      if (Net.size()) want = true; // 読んでいるあいだに変えたものがある。古い中身で上書きしない
+      if (before !== saved) want = true; // 読んでいる間に列から外れた操作は重ねられない
       else if (!M.pair) applyLoad(r);
     } catch (e) {
       if (Net.gen() !== g0) return;
@@ -100,7 +160,7 @@
     M.yaguraLink = '';
     M.countdowns = []; M.items = []; M.evs = []; M.lists = []; M.hist = []; M.days = []; M.back = []; M.drafts = {};
     M.sel = null; M.list = null; M.at = 0; M.streak = null; M.redo = null; M.waiting = 0;
-    M.notices = []; M.ask = false; M.tells = []; M.ti = 0; M.skip = []; M.open.clear(); M.openLists?.clear(); M.pinOpen = false; M.memoView = 'メモ'; M.memoSel = null; M.memoQ = ''; M.tidySeen = []; M.peek = null; M.tidyOpen = false; told = [];
+    M.notices = []; M.ask = false; M.tells = []; M.ti = 0; M.skip = []; M.open.clear(); M.openLists?.clear(); M.pinOpen = false; M.memoView = 'メモ'; M.memoSel = null; M.memoQ = ''; M.tidySeen = []; M.peek = null; M.tidyOpen = false; M.tidyIds = null; M.tidyDone = []; told = [];
     M.flt = { open: '', on: false, span: '', from: '', to: '', list: '', st: '' };
     Object.keys(saw).forEach((k) => delete saw[k]);
     ops.wipe();
@@ -114,9 +174,38 @@
   /* ---- 描く ---- */
   /* 保存の答えなど、うしろで起きた変化を描く。指が触れているあいだは待つ（押したボタンが入れかわって、押せなくなるため）。 */
   let touching = false, later = false, shown = '', wide = '', bye = 0;
-  const redraw = () => { if (touching || gliding || Fx.busy()) later = true; else if (!M.sh) draw(); else later = true; };
+  let activeStrip, stripHeld = false, stripTimer;
+  const redraw = () => {
+    if (touching || gliding || (activeStrip && activeStrip === $('.countdown-strip')) || Fx.busy() || M.sh) later = true;
+    else draw();
+  };
+  const resumeDraw = () => { if (later) { later = false; redraw(); } };
+  // iPhone はスクロール開始時に pointercancel を送る。指が離れた後も慣性が止まるまで待つ。
+  const trackStrip = (e) => {
+    const strip = e.target.closest?.('.countdown-strip');
+    if (!strip) return;
+    if (e.type === 'touchstart') stripHeld = true;
+    else if (e.type === 'scroll') {
+      if (e.target !== strip) return;
+      if (strip !== activeStrip) stripHeld = false;
+    } else {
+      if (strip !== activeStrip) return;
+      if (e.type !== 'touchmove') stripHeld = e.targetTouches.length > 0;
+    }
+    activeStrip = strip;
+    clearTimeout(stripTimer);
+    // 終了通知が届かなくても、最後の動きから30秒で保留を解除する。
+    stripTimer = setTimeout(() => {
+      activeStrip = null;
+      stripHeld = false;
+      resumeDraw();
+    }, stripHeld ? 30000 : 180);
+  };
+  for (const type of ['touchstart', 'touchmove', 'touchend', 'touchcancel', 'scroll']) {
+    document.addEventListener(type, trackStrip, { capture: true, passive: true });
+  }
   let tEnd; document.addEventListener('pointerdown', () => { clearTimeout(tEnd); touching = true; }, true); // すぐつかみ直したときに、前の指の「離した」で描き直さない
-  for (const n of ['pointerup', 'pointercancel']) document.addEventListener(n, () => { clearTimeout(tEnd); tEnd = setTimeout(() => { touching = false; if (later) { later = false; redraw(); } }, 420); }, true);
+  for (const n of ['pointerup', 'pointercancel']) document.addEventListener(n, () => { clearTimeout(tEnd); tEnd = setTimeout(() => { touching = false; resumeDraw(); }, 420); }, true);
   /* LINE は開いてすぐ1回、画面を読み直すことがある。どこを見ていたかを覚えて、続きから出す。 */
   const goal = Net.goal(), UI = 'vinix.ui', keepUi = () => { try { sessionStorage.setItem(UI, JSON.stringify({ at: Date.now(), go: goal.key, tab: M.tab, span: M.span, tidy: M.tidy, tidyOpen: !!M.tidyOpen, mode: M.mode, list: M.list, sh: M.sh?.n === 'add' ? (M.sh.w === 'pay' ? 'pay' : 'add') : null })); } catch { /* 覚えられなくても動く */ } };
   const lastUi = () => { try { const u = JSON.parse(sessionStorage.getItem(UI)); return u && u.go === goal.key && Date.now() - u.at < 60000 ? u : null; } catch { return null; } };
@@ -146,8 +235,14 @@
     for (const s of ['#view', '#memo-find', '#tabs']) { const el = $(s); if (el) el.inert = !!(M.sh || M.tidyOpen || st); }
     if (sh) sh.inert = !M.tidyOpen || !!M.sh || st;
   };
-  function openTidySheet(cat) {
+  function openTidySheet(cat, ids) {
     clearTimeout(tidyBye);
+    if (Array.isArray(ids) && ids.length) {
+      M.tidyIds = ids; M.mode = 'one'; M.peak = ids.length;
+      M.tidyDone = (Net.read('batchDone', {})[ids.join(',')]?.ids || []).filter((i) => ids.includes(i));
+    } else {
+      M.tidyIds = null; M.tidyDone = [];
+    }
     if (cat && TIDY.includes(cat)) M.tidy = cat;
     else if (!TIDY.includes(M.tidy)) M.tidy = TIDY[0];
     if (!cat && !cnt(G[M.tidy]())) { const alt = TIDY.find((k) => cnt(G[k]())); if (alt) M.tidy = alt; }
@@ -161,7 +256,7 @@
   }
   function closeTidySheet() {
     if (!M.tidyOpen) return;
-    M.tidyOpen = false; M.sel = null; M.peek = null; settle();
+    M.tidyOpen = false; M.sel = null; M.peek = null; M.tidyIds = null; M.tidyDone = []; settle();
     const sh = $('#tidy-sh'), s = $('#tidy-s');
     if (s) { s.classList.remove('dragging'); s.style.transform = ''; }
     if (sh) sh.classList.remove('on');
@@ -221,7 +316,16 @@
     }
     if (M.tab === 'リスト' && !M.list && (t || !tells().some((q) => q.n === M.ti) || tells().at(-1).n === M.ti)) pick(t);
     const v = $('#view'), y = v.scrollTop, ae = document.activeElement, fk = v.contains(ae) && ae.dataset.a && `[data-a="${ae.dataset.a}"][data-v="${CSS.escape(ae.dataset.v || '')}"]`, o = $('details')?.open, typing = ae?.id === 'q';
-    const html = V[M.tab](); if (html !== shown || t) { v.innerHTML = shown = html; reel(); if (M.finishing?.size) Fx.completed?.(v, M.finishing); } if (o && $('details')) $('details').open = true; v.scrollTop = t ? (M.tab === 'メモ' ? v.scrollHeight : 0) : y;
+    const html = V[M.tab]();
+    if (html !== shown || t) {
+      const left = $('.countdown-strip')?.scrollLeft;
+      v.innerHTML = shown = html;
+      const strip = left && $('.countdown-strip');
+      if (strip) strip.scrollLeft = left;
+      reel();
+      if (M.finishing?.size) Fx.completed?.(v, M.finishing);
+    }
+    if (o && $('details')) $('details').open = true; v.scrollTop = t ? (M.tab === 'メモ' ? v.scrollHeight : 0) : y;
     if (!t && ($('#q') || (M.tab === 'メモ' && M.memoSel))) { if ($('#q') && qv) $('#q').value = qv; syncFlt(); if (qv || View.fltActive()) search(); if (typing && $('#q')) $('#q').focus({ preventScroll: true }); }
     if (fk) v.querySelector(fk)?.focus({ preventScroll: true });
     sawBacks();
@@ -530,6 +634,12 @@
   /* 保存の答え。うまくいかなかったものは、Google の今の中身に合わせて、わけを伝える。 */
   const SAY = { has_children: '中に小さなタスクがあるので、ここでは動かせないモ〜〜', klms: 'K-LMS の課題なので、そこは変えられないモ〜〜', repeat: 'くり返しのタスクなので、Google タスクで変えてほしいモ〜〜', recurrence: 'くり返しのタスクなので、Google タスクで変えてほしいモ〜〜', assigned: 'ほかの場所から来たタスクなので、動かせないモ〜〜', nolist: '入れる先のリストが見つからないモ〜〜' };
   function result(out) {
+    saved++;
+    // 保存直後の読み込みで先に見えた実番号の行を、端末の行と一本にする。
+    for (const o of out) {
+      if (o.r.n && o.id !== o.r.n.i && !Net.pending(o.r.n.i)) M.items = M.items.filter(x => x.id !== o.r.n.i);
+      if (o.list && M.lists.some(l => l.i === o.q.temp)) M.lists = M.lists.filter(l => l.i !== o.list.i || l.i === o.q.temp);
+    }
     if (out[0]?.q.k === 'countdown') {
       const { q, r } = out[0];
       if (!['ok', 'same'].includes(r.s)) {
@@ -654,6 +764,7 @@
     if (performance.now() < ops.lock() && b?.dataset.a !== 'undo') return;
     if (b) {
       if (b.disabled || !A[b.dataset.a]) return;
+      if (moved && b.dataset.a === 'countdown' && b.closest('.countdown-strip')) return;
       const anchor = popAnchor(M.sh?.n);
       if (anchor && b.matches(anchor)) return hide();
       if (b.dataset.a === 'undo' && tray.contains?.(b)) {
@@ -773,12 +884,13 @@
   M.app = Boolean(Net.isApp?.());
   if (goal.install && !M.app && !Net.inLine?.()) {
     M.install = true; $('#tabs').style.display = 'none';
-    Net.start({ result, idle, stuck }).then(() => { M.loading = false; draw(1); }).catch(() => { M.loading = false; M.stop = WHY.door; draw(1); });
+    Net.start({ result, idle, stuck, changed: redraw }).then(() => { M.loading = false; draw(1); }).catch(() => { M.loading = false; M.stop = WHY.door; draw(1); });
     return;
   }
   if (!(M.app && !Net.hasDt?.())) {
     const s0 = Net.read('snap', null);
     if (s0) { Object.assign(M, { countdowns: s0.countdowns || [], items: s0.items, notices: validNotices(s0.notices), evs: s0.evs, lists: s0.lists, ask: s0.ask, at: s0.at, streak: s0.streak || null }); if (s0.T !== M.T) M.items = M.items.filter((x) => !x.done || Net.pending(x.id)); settle(); }
+    else overlay([], M.T);
     const h0 = Net.read('hist', null); if (h0 && h0.T === M.T) M.hist = h0.h; // 開き直しても、その日のうちは戻せる
     M.days = Net.read('days', []);
   }
@@ -850,7 +962,7 @@ const writing = () => /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName) 
   }, { passive: false });
   if (M.app && !Net.hasDt?.()) {
     M.drafts = {}; M.pair = true; draw(1);
-    Net.start({ result, idle, stuck }).then(() => { M.loading = false; }).catch(() => { M.loading = false; M.pair = false; stuck('door'); });
+    Net.start({ result, idle, stuck, changed: redraw }).then(() => { M.loading = false; }).catch(() => { M.loading = false; M.pair = false; stuck('door'); });
     return;
   }
   const u0 = lastUi(); let startTidy = false;
@@ -859,7 +971,8 @@ const writing = () => /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName) 
     Object.assign(M, { tab, span: u0.span, tidy: TIDY.includes(u0.tidy) ? u0.tidy : TIDY[0], mode: u0.mode, list: u0.list });
     if (M.list && !M.lists.some((l) => l.i === M.list)) M.list = null;
   } else if (goal.tidy) { M.tab = '今日'; startTidy = true; } else if (goal.tab) M.tab = goal.tab;
-  draw(1); if (startTidy) openTidySheet(); if (!u0 && goal.add) open('add'); if (goal.guide) { Guide.go(goal.guide); open('help'); }
+  if (goal.tidyIds) { M.tab = '今日'; startTidy = true; }
+  draw(1); if (startTidy) openTidySheet(undefined, goal.tidyIds); if (!u0 && goal.add) open('add'); if (goal.guide) { Guide.go(goal.guide); open('help'); }
   if (u0?.sh) open(u0.sh, '', '', 1); else if (!u0) Fx.stagger(document.querySelectorAll('#view .row'));
   /* LINE からの最初の1回は、LINE が正しいアドレスで開き直す。それをすぐ済ませる（あとに回すと、使っている途中で画面が戻る）。 */
   const first = !M.app && !window.VINIX.base && new URLSearchParams(location.search).has('liff.state') ? Net.line().catch(() => {}) : null;
@@ -870,9 +983,9 @@ const writing = () => /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName) 
     toPlace();
   }
   Stats.greet(u0, goal, first);
-  Net.start({ result, idle, stuck }).then(async () => {
+  Net.start({ result, idle, stuck, changed: redraw }).then(async () => {
     await ready;
-    if (Net.size()) { want = true; Net.flush(); } else await load();
+    await load();
     if (goal.guide) Guide.load(reguide); if (!M.app && !window.VINIX.base) Net.line().catch(() => {});
   }).catch(() => { M.loading = false; ops.checkPlaces(false); stuck('door'); });
 })();
