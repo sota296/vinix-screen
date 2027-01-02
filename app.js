@@ -13,6 +13,7 @@
   /* ---- 中身 ---- */
   const fromServer = (n, id) => {
     const x = { id, t: n.t, where: n.w };
+    if (n.noCount) x.noCount = true;
     if (n.p) x.plan = n.p; if (n.d) x.due = n.d; if (n.h) x.time = n.h; if (n.s) x.late = n.s; if (n.g) x.hint = n.g;
     if (n.c) x.done = n.c; if (n.k) x.kl = 1; if (n.r) x.rep = 1; if (n.x) x.bad = 1;
     if (n.m) x.at = n.m; if (n.f) x.pin = 1; if (n.z === 1 || n.z === true) x.arch = 1;
@@ -35,6 +36,7 @@
   const applyLoad = (r) => {
     const held = new Set(M.items.filter((x) => x.hold).map((x) => x.id));
     M.items = r.items.map((n) => { const x = fromServer(n, Net.localId(n)); if (x.done && held.has(x.id)) x.hold = true; return x; });
+    M.yaguraLink = r.yaguraLink?.startsWith('https://sota296.github.io/yagura/#') ? r.yaguraLink : '';
     M.notices = validNotices(r.notices);
     M.countdowns = r.countdowns || []; M.lists = r.lists; backs(r); if (M.list && !M.lists.some((l) => l.i === M.list)) M.list = null;
     if (M.flt.list && !M.lists.some((l) => l.i === M.flt.list)) M.flt.list = '';
@@ -95,6 +97,7 @@
   }
   const WHY = { auth: 'ご本人か確かめられなかったモ〜〜。LINE から開き直してほしいモ〜〜。', stopped: 'VINIX がいま止まっているモ〜〜。', door: 'LINE のメニューから開いてほしいモ〜〜。' };
   const wipeMemory = () => {
+    M.yaguraLink = '';
     M.countdowns = []; M.items = []; M.evs = []; M.lists = []; M.hist = []; M.days = []; M.back = []; M.drafts = {};
     M.sel = null; M.list = null; M.at = 0; M.streak = null; M.redo = null; M.waiting = 0;
     M.notices = []; M.ask = false; M.tells = []; M.ti = 0; M.skip = []; M.open.clear(); M.openLists?.clear(); M.pinOpen = false; M.memoView = 'メモ'; M.memoSel = null; M.memoQ = ''; M.tidySeen = []; M.peek = null; M.tidyOpen = false; told = [];
@@ -103,7 +106,10 @@
     ops.wipe();
   };
   const enterPair = () => { if (M.tidyOpen) closeTidySheet(); wipeMemory(); reading = 0; want = false; M.pair = true; M.stop = ''; M.offline = false; M.loading = false; if (M.sh) hide(false); hush(); draw(1); };
-  function stuck(why) { if (why === 'stale') return; if (M.app && why === 'auth') { if (!Net.hasDt()) enterPair(); return; } M.stop = WHY[why] || ''; M.offline = !M.stop && why !== 'busy'; M.waiting = Net.size(); redraw(); }
+  function stuck(why) {
+    if (why === 'stale') return;
+    if (why === 'auth') M.yaguraLink = '';
+    if (M.app && why === 'auth') { if (!Net.hasDt()) enterPair(); return; } M.stop = WHY[why] || ''; M.offline = !M.stop && why !== 'busy'; M.waiting = Net.size(); redraw(); }
 
   /* ---- 描く ---- */
   /* 保存の答えなど、うしろで起きた変化を描く。指が触れているあいだは待つ（押したボタンが入れかわって、押せなくなるため）。 */
@@ -450,7 +456,7 @@
     if (!M.sh) back = document.activeElement;
     const countdown = n === 'countdown' ? w : null;
     if (n === 'countdown') w = '';
-    const d = M.drafts.add, ok = (v) => v === 'inbox' || v === 'my' || M.lists.some((l) => l.i === v), openL = M.tab === 'リスト' && !M.list && M.openLists?.size === 1 ? [...M.openLists][0] : '', memoAdd = n === 'add' && !w && M.tab === 'メモ';
+    const d = M.drafts.add, ok = (v) => v === 'inbox' || v === 'my' || v === 'mutter' || M.lists.some((l) => l.i === v), openL = M.tab === 'リスト' && !M.list && M.openLists?.size === 1 ? [...M.openLists][0] : '', memoAdd = n === 'add' && !w && M.tab === 'メモ';
     M.sh = { n, i, k, text: d?.t || '', w: memoAdd ? 'inbox' : w || (M.tab === 'リスト' && (M.list || openL)) || (ok(d?.w) ? d.w : 'inbox'), plan: memoAdd ? '' : d?.plan >= M.T ? d.plan : '', dl: memoAdd ? '' : d?.dl >= M.T ? d.dl : '', got: [], fix: null, pick: '', open: -1, f: x ? { ...x } : { dir: '', who: '', what: '', put: '', ...M.drafts.pay } };
     if (plus && n === 'add' && !w && M.tab === '今日') {
       M.sh.todayPlus = true;
@@ -489,7 +495,7 @@
   const addKeep = () => { if (M.sh.fix) return; const t = $('#ad').value; keep('add', t ? { t, w: M.sh.w === 'pay' ? 'inbox' : M.sh.w, plan: M.sh.plan, dl: M.sh.dl, autoToday: M.sh.autoToday } : null); };
   /* 「今日 牛乳を買う」「明日 …」：先頭の言葉と空白を、やる日として読む。札を押すと、書いたとおりの文字に戻る。 */
   const DAY = /^(今日|明日)[ \u3000\t]+(\S.*)$/;
-  const line = () => { const s = $('#ad').value.trim().replace(/\s*\n\s*/g, ' '), m = !M.sh.raw && DAY.exec(s); return m ? { t: m[2], day: m[1], plan: m[1] === '今日' ? M.T : day(1) } : { t: s }; };
+  const line = () => { const s = $('#ad').value.trim().replace(/\s*\n\s*/g, ' '), m = M.sh.w !== 'mutter' && !M.sh.raw && DAY.exec(s); return m ? { t: m[2], day: m[1], plan: m[1] === '今日' ? M.T : day(1) } : { t: s }; };
   /** 札と行き先の印を、いまの中身に合わせる。書く欄には触れない（キーボードを閉じないため）。 */
   let was = '';
   const words = () => {
@@ -574,7 +580,16 @@
       const o = no[0], w = o.r.s, ids = no.map((x) => x.id), h = M.hist.find((x) => x.b.some((q) => ids.includes(q[0])));
       M.redo = null; if (h) M.hist = M.hist.filter((x) => !x.b.some((q) => ids.includes(q[0])));
       const again = ['failed', 'partial'].includes(w), text = o.q.k === 'add' ? no.map((x) => x.q.titles[x.q.ids.indexOf(x.id)]).join('\n') : '';
-      if (text && w !== 'unknown' && !M.drafts.add) keep('add', { t: text, w: o.q.to, plan: o.q.due || '' });
+      const mutter = o.q.k === 'add' && h?.form?.w === 'mutter';
+      if (text && w !== 'unknown' && !M.drafts.add) {
+        keep('add', mutter ? h.form : { t: text, w: o.q.to, plan: o.q.due || '' });
+        if (mutter && M.sh?.n === 'add' && M.sh.w === 'mutter' && !M.sh.fix && !$('#ad').value) {
+          $('#ad').value = text;
+          M.sh.got = M.sh.got.filter(id => !ids.includes(id));
+          $('#got').innerHTML = gotRows();
+          words();
+        }
+      }
       if (o.q.k === 'pay' && w !== 'unknown') keep('pay', o.q.form);
       ops.setRedo(again && o.q.k === 'change' ? { t: '変えた', c: no.map((x) => [x.id, x.q.to]) } : null);
       want = true;
@@ -623,6 +638,15 @@
   document.addEventListener('click', (e) => {
     const moved = press?.moved && e.detail !== 0;
     press = null;
+    const yagura = e.target.closest('a.yagura');
+    if (yagura?.href) {
+      if (!M.yaguraLink) return e.preventDefault();
+      if (window.liff?.isInClient?.()) {
+        e.preventDefault();
+        window.liff.openWindow({ url: M.yaguraLink, external: true });
+      }
+      return;
+    }
     if (!moved && !inSearch(e.target) && (M.flt.open || M.flt.on)) {
       M.flt.open = ''; M.flt.on = false; syncFlt();
     }
@@ -715,8 +739,22 @@
     press = null;
     if (e.key === 'Escape') { if (M.sh) hide(); else if (M.tidyOpen) closeTidySheet(); else if (M.memoSel) A.memoSelClose(); else if (M.flt.open) { M.flt.open = ''; syncFlt(); } }
     /* 改行キーで1件入る。漢字の変換を決めるための改行は、数えない。 */
-    if (e.key === 'Enter' && M.pair && e.target.id === 'code' && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); A.pair(); }
-    if (e.key === 'Enter' && M.sh?.n === 'add' && ['ad', 'who', 'what', 'amt'].includes(e.target.id) && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); const n = { who: '#what', what: '#amt' }[e.target.id]; n ? $(n).focus({ preventScroll: true }) : A.add(); }
+    if (e.key !== 'Enter' || e.isComposing || e.keyCode === 229) return;
+    const id = e.target.id;
+    if (M.pair && id === 'code') { e.preventDefault(); return A.pair(); }
+    if (id === 'q' && !e.target.value.trim()) { e.preventDefault(); return e.target.blur(); }
+    if (!M.sh) return;
+    if (M.sh.n === 'add' && ['ad', 'who', 'what', 'amt'].includes(id)) {
+      e.preventDefault();
+      const next = { who: '#what', what: '#amt' }[id];
+      if (next && (M.sh.f.dir || ['#who', '#what', '#amt'].some(k => $(k).value.trim()))) return $(next).focus({ preventScroll: true });
+      return A.add();
+    }
+    if (['nl', 'pl', 'cdName', 'cdDate'].includes(id) && !e.target.value.trim()) {
+      e.preventDefault();
+      if (id === 'cdName' || id === 'cdDate') return A.saveCountdown();
+      hide();
+    }
   });
   document.addEventListener('paste', (e) => { const t = e.target.id === 'ad' && e.clipboardData?.getData('text'); if (t && /\n/.test(t)) { e.preventDefault(); e.target.setRangeText(t.trim().replace(/\s*\n\s*/g, ' '), e.target.selectionStart, e.target.selectionEnd, 'end'); e.target.dispatchEvent(new Event('input', { bubbles: true })); } });
   // 開いたまま日本の午前0時を越えたときも、残り日数を更新する。
@@ -758,6 +796,7 @@
   }
   if ($('#tidy-body')) Fx.swipe($('#tidy-body'), (e) => [e.querySelector('[data-a=skip]'), e.querySelector('[data-a=plan][data-f=plan]')]);
   Fx.span($('#view'), () => (M.tab === '今日' && !M.sh && !M.tidyOpen && !M.pair && !M.install && !Stats.isOpen() && !$('#hi') ? M.span : ''), (v) => A.span(v));
+  window.ListOrder?.bind($('#view'), () => M.tab === 'リスト' && !M.list && !M.sh && !M.tidyOpen && !M.pair && !M.install && !Stats.isOpen() && !$('#hi') && !Fx.busy(), () => draw());
   Fx.listBack?.($('#view'), () => M.tab === 'リスト' && !!M.list && !M.sh && !M.tidyOpen && !M.pair && !M.install && !Stats.isOpen() && !$('#hi'), () => A.list(''));
   Fx.longPress?.($('#view'), '.memo-row[data-id]:not(.pick):not(.memo-nosel)', (id) => { if (M.tab === 'メモ' && M.memoView !== 'アーカイブ' && !M.memoSel && !M.sh && !M.tidyOpen && !M.pair && !M.install && !Stats.isOpen() && !$('#hi')) A.pin(id); });
   Fx.rowSwipe?.($('#view'), {

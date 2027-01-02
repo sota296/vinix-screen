@@ -292,6 +292,13 @@ window.AppActions = (() => {
       const s = M.sh, typing = /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName), from = s.w === 'pay'; s.w = v; const to = v === 'pay', a = $(to ? '#fp' : '#fa'), b = $(to ? '#fa' : '#fp');
       a.hidden = false; if (typing) field().focus({ preventScroll: true }); b.hidden = true; if (from !== to) Fx.page(a, to ? 1 : -1); bad(''); words(); keepUi();
     };
+    // 写し取り側と同じく、同名のリストが複数あれば選ばない。
+    const mutterList = () => {
+      const hits = M.lists.filter(l => l.n.trim() === 'つぶやき');
+      if (hits.length === 1) return hits[0].i;
+      bad(hits.length ? '「つぶやき」というリストが複数あるモ〜〜' : '「つぶやき」というリストが見つからないモ〜〜');
+      return null;
+    };
     const resetAdd = (s) => {
       s.fix = null; s.raw = false; s.pick = s.dl = '';
       s.autoToday = s.todayPlus && !s.todayOff && s.w === 'my';
@@ -307,7 +314,7 @@ window.AppActions = (() => {
     };
     /** 1件入ったあと：上に積んで、続けて書けるようにする。履歴には1件ずつ残し、続けて入れた分（同じ g）は、まとめても戻せる。 */
     const entered = (id, form0) => {
-      const s = M.sh, h = M.hist[0]; s.at = performance.now(); Fx.sent($(s.w === 'pay' ? '#fp .send svg' : '#fa .send svg')); h.run = 'add'; h.g = s.g = s.g || uid(); h.form = s.fix ? null : form0;
+      const s = M.sh, h = M.hist[0]; Fx.sent($(s.w === 'pay' ? '#fp .send svg' : '#fa .send svg')); h.run = 'add'; h.g = s.g = s.g || uid(); h.form = s.fix ? null : form0;
       if (!s.fix) s.got.push(id); const li = s.got.indexOf(id); resetAdd(s);
       if (s.w === 'pay') { fill({ dir: '', who: '', what: '', put: '' }); keep('pay'); } else { $('#ad').value = ''; keep('add'); } snap();
       $('#got').innerHTML = gotRows(); const e = $('#got').children[li]; $('#got').scrollTop = e.offsetTop - 40; Fx.got(e); bad(''); words(); if (document.activeElement !== field()) field().focus({ preventScroll: true });
@@ -330,6 +337,7 @@ window.AppActions = (() => {
       saveCountdown() {
         if (M.sh?.n !== 'countdown' || stopped()) return;
         const name = $('#cdName').value.trim(), date = $('#cdDate').value;
+        if (!name && !date && !$('#cdDate').validity.badInput) return hide();
         if (!name) return bad('名前を入れてね', '#cdName');
         if (!date || !$('#cdDate').validity.valid) return bad('今日以降の日付を選んでね', '#cdDate');
         const old = M.sh.countdown;
@@ -513,7 +521,7 @@ window.AppActions = (() => {
         }
         if (P || D) {
           const end = D ? (ed.due ? `期限 ${fmt(ed.due)}` : '期限なし') : '';
-          const a = P ? (ed.plan ? fmt(ed.plan) : ed.due ? 'やる日なし' : 'Inbox') : end;
+          const a = P ? (ed.plan ? fmt(ed.plan) : ed.due ? '実施日なし' : 'Inbox') : end;
           const ex = [P && end, T && '名前も変えた'].filter(Boolean).join('・');
           const icn = P && ed.plan ? { d: ed.plan } : D && ed.due ? { d: ed.due } : 'none';
           return op({ i: icn, a, x: ex, t: ed.t }, [x.id], () => {
@@ -569,11 +577,12 @@ window.AppActions = (() => {
         if (!['my', 'pay'].includes(v)) {
           s.dl = '';
           const manualToday = s.todayPlus && !s.autoToday && s.plan === M.T;
-          if (!manualToday || v === 'inbox') s.plan = '';
+          if (!manualToday || v === 'inbox' || v === 'mutter') s.plan = '';
           s.autoToday = false;
           if (s.todayPlus && v === 'inbox' && !s.fix) s.todayOff = true;
         }
         show(v); addKeep();
+        if (v === 'mutter') mutterList();
       },
       /* 日を選んだものはタスクになる。もう一度押すと、日付なしに戻る。 */
       aplan(v) { const s = M.sh; if (line().day) s.raw = true; const on = s.w === 'my' && s.plan === v; s.w = 'my'; selectPlan(s, on ? '' : v); bad(''); addKeep(); words(); },
@@ -600,21 +609,24 @@ window.AppActions = (() => {
         bad(''); addKeep(); words();
       },
       add() {
-        const s = M.sh; if (performance.now() - (s.at || -999) < 500 && !(s.w === 'pay' ? $('#who').value + $('#what').value + $('#amt').value : $('#ad').value).trim()) return; // ↑の二度押しで閉じない
+        const s = M.sh;
         if (s.w === 'pay') return A.pay('', $('#fp .send'));
-        const a = line(), dl = s.dl, w = a.day || dl ? 'my' : s.w, plan = a.day ? a.plan : w === 'my' ? s.plan : '';
-        if (!a.t) return s.got.length ? hide() : bad('何を追加するか書いてモ〜〜', '#ad'); if (a.t.length > 500) return bad('長すぎるモ〜〜。500文字までにしてモ〜〜', '#ad');
+        if (!$('#ad').value.trim() && !s.dl && (!s.plan || s.autoToday)) return hide();
+        const mutter = s.w === 'mutter', dest = mutter ? mutterList() : s.w;
+        if (mutter && !dest) return;
+        const a = line(), dl = mutter ? '' : s.dl, w = a.day || dl ? 'my' : dest, plan = a.day ? a.plan : w === 'my' ? s.plan : '';
+        if (!a.t) return bad('何を追加するか書いてモ〜〜', '#ad'); if (a.t.length > 500) return bad('長すぎるモ〜〜。500文字までにしてモ〜〜', '#ad');
         if ((plan && plan < M.T) || (dl && dl < M.T)) return bad('日にちは、今日からあとにしてモ〜〜');
         const to = plan ? dn(plan) : dl ? `期限 ${dn(dl)}` : name(w), id = s.fix || uid();
         const put = () => { const x = find(id) || {}; Object.assign(x, { t: a.t, where: w }); plan ? x.plan = plan : delete x.plan; dl ? x.due = dl : delete x.due; return x; };
         const send = s.fix ? null : [{ k: 'add', op: uid(), to: w, due: plan, titles: [a.t], ids: [id] }, ...(dl ? [{ k: 'change', id, from: { deadline: '' }, to: { deadline: dl } }] : [])];
-        if (op({ i: plan || dl ? { d: plan || dl } : 'list', a: to, x: plan && dl ? `期限 ${dn(dl)}` : '', t: a.t }, s.fix ? [id] : [], () => { const x = put(); if (!s.fix) M.items.push(Object.assign(x, { id, addedAt: ++addSeq, ...(w === 'my' || w === 'inbox' ? { at: atOf(Date.now()) } : {}) })); }, send, 'right', true)) entered(id, { t: a.t, w, plan, dl });
+        if (op({ i: plan || dl ? { d: plan || dl } : 'list', a: to, x: plan && dl ? `期限 ${dn(dl)}` : '', t: a.t }, s.fix ? [id] : [], () => { const x = put(); if (!s.fix) M.items.push(Object.assign(x, { id, addedAt: ++addSeq, ...(w === 'my' || w === 'inbox' ? { at: atOf(Date.now()) } : {}) })); }, send, 'right', true)) entered(id, { t: a.t, w: mutter ? s.w : w, plan, dl });
       },
       un() { const e = $('#amt'); e.value = ''; form(); },
       dir(v, e) { M.sh.f.dir = v; form(); bad(''); Fx.pop(e.querySelector('i')); Fx.buzz(10); },
       pay(v, e) {
         const fix = M.sh.fix, i = e.dataset.i || fix, x = i ? find(i) : null, who = $('#who').value.trim(), what = $('#what').value.trim(), dir = M.sh.f.dir, s0 = $('#amt').value.normalize('NFKC').replace(/[,、円¥\s]/g, ''), s = /^(未定|0+)$/.test(s0) ? '' : s0, m = /^(\d+)(?:[×xX*](\d+))?$/.exec(s);
-        if (i && !x) return hide(); if (!i && !who && !what && !s && M.sh.got.length) return hide();
+        if (i && !x) return hide(); if (!who && !what && !dir && !$('#amt').value.trim()) return hide();
         if (!who) return bad('だれとの精算か書いてモ〜〜', '#who'); if (who.includes(' / ')) return bad('名前に「 / 」は使えないモ〜〜', '#who');
         if (!dir) { bad('「もらう」か「はらう」を選んでモ〜〜'); return Fx.shake($('#sheet .sw.dir')); }
         if (s && !m) return bad('いくらは数字で書いてモ〜〜', '#amt'); if (m && (+m[1] > 9999999 || +(m[2] || 1) > 999)) return bad('けたが多すぎないか、確かめてモ〜〜', '#amt');
@@ -623,7 +635,7 @@ window.AppActions = (() => {
         const stay = M.sh.n === 'add', id = fix || uid(); if (op({ i: 'yen', a: `${DIR[dir]} ${o.amt == null ? '未定' : yen(o.amt)}`, t: title({ where: 'pay', who, what }) }, x ? [x.id] : [], () => (x ? Object.assign(x, o) : M.items.push({ id, where: 'pay', reg: M.T, ...o })), x ? null : { k: 'pay', op: uid(), title: t, what, ids: [id], form: { dir, who, what, put: s } }, 'right', stay) && stay) entered(id, { pay0: { dir, who, what, put: s } });
       },
       mklist(v, e) {
-        const w = $('#nl').value.normalize('NFKC').trim().replace(/\s+/g, ' '); if (!w) return bad('名前を書いてモ〜〜', '#nl');
+        const w = $('#nl').value.normalize('NFKC').trim().replace(/\s+/g, ' '); if (!w) return hide();
         if (M.lists.some((l) => l.n === w) || ['inbox', '精算', 'タスク', 'マイタスク', 'メール'].includes(w.toLowerCase())) return bad('その名前はもうあるモ〜〜', '#nl');
         const a = e.dataset.i ? e.dataset.i.split(',').filter(find) : [], temp = uid();
         op({ i: 'list', a: w, x: 'リストを作った', t: a.length ? nm(a) : '' }, a, () => { M.lists = [...M.lists, { i: temp, n: w }]; a.map(find).forEach((x) => { if (a.length === 1) take(x); toList(x, temp); }); }, { k: 'mklist', name: w, temp });
@@ -634,7 +646,7 @@ window.AppActions = (() => {
         const f = M.sh.n === 'trip' ? M.sh.k : undefined;
         const text = $('#pl')?.value.trim();
         if (v || text) return place(x, v ? { f, k: v } : { f, text });
-        bad('場所の名前を書いてモ〜〜', '#pl');
+        return hide();
       },
       trip(v, e) { return A.place(v, e); },
       opt(v, e) {
