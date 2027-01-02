@@ -134,7 +134,6 @@ window.AppActions = (() => {
     const settle = () => M.items.forEach((x) => { delete x.hold; });
     /** 今日の分が全部終わった。紙吹雪と小さな「おつかれモ〜〜」。 */
     const party = () => { if (score().left || M.sh) return; Fx.party(); Stats.cheer('おつかれモ〜〜', 'joy'); };
-    const markWait = 600;
     const showMark = (id, effect) => {
       M.finishing.set(id, effect);
       setTimeout(() => {
@@ -142,14 +141,14 @@ window.AppActions = (() => {
         M.finishing.delete(id);
         const x = find(id);
         if (x?.hold && x.done) delete x.hold;
-        draw();
-      }, effect.wait + 150);
+        if (effect.fromArchive == null) ctx.redraw(); else draw();
+      }, effect.wait + effect.collapse);
     };
-    const finish = (a, source = '') => {
+    const finish = (a, source = '', dx = 0) => {
       const swipe = source === 'swipe' || source === 'memoBulk';
       a = a.filter(find); if (!a.length) return draw();
       const xs = a.map(find), left = score().left, wasOn = streak().on, pay = xs[0].where === 'pay', h0 = M.hist[0], m = !swipe && h0?.run === true && !pay && !$('#toast').hidden && performance.now() - h0.at < 8000;
-      const effect = (source === 'swipe' || source === 'check') && !pay && (!M.tidyOpen || M.mode !== 'one') && { wait: markWait, arch: xs[0].arch === 1 || xs[0].arch === true, at: performance.now() };
+      const effect = (source === 'swipe' || source === 'check') && !pay && (!M.tidyOpen || M.mode !== 'one') && { wait: 300, collapse: 200, dx, arch: xs[0].arch === 1 || xs[0].arch === true, at: performance.now() };
       if (!op({ i: 'ok', a: pay ? '精算済み' : xs.length > 1 ? `${xs.length}件完了` : '完了', t: xs.length > 1 ? xs.map(title).join('、') : nm(a) }, a, () => xs.forEach((x) => { if (a.length === 1) take(x); x.done = hm(Date.now()); delete x.arch;
         if (effect) { showMark(x.id, effect); x.hold = true; }
         else if (!swipe && (M.mode !== 'one' || !M.tidyOpen)) x.hold = true; }), undefined, 'right')) return;
@@ -158,7 +157,7 @@ window.AppActions = (() => {
       } else if (!swipe && (!M.tidyOpen || M.mode !== 'one')) { const r = a.map((i) => $(M.tidyOpen ? `#tidy-body [data-id="${CSS.escape(i)}"]` : `#view [data-id="${CSS.escape(i)}"]`)), n = Fx.win(); r.forEach((e) => Fx.done(e, n)); }
       if (!pay && M.tab === '今日' && !M.tidyOpen && left && !score().left) setTimeout(party, 650);
       else if (!pay && !wasOn && streak().on && Stats.isMilestone(streak().n)) setTimeout(() => Stats.cheer(`${streak().n}日連続モ〜〜！`, 'joy'), 650);
-      const h = M.hist[0]; h.run = !swipe && !pay; h.at = performance.now();
+      const h = M.hist[0]; if (effect) h.rowDone = true; h.run = !swipe && !pay; h.at = performance.now();
       h.g = m ? h0.g : uid(); if (m) { snap(); toast({ i: 'ok', a: `${many(h.g)}件完了`, t: lot(h.g) }, ALL); }
     };
 
@@ -423,7 +422,7 @@ window.AppActions = (() => {
         const x = find(v); if (!x || x.done || x.bad || (!x.arch && x.pin)) return hide();
         const next = !x.arch;
         op({ i: next ? 'arch' : 'undo', a: next ? 'アーカイブ' : 'Inboxに戻した', t: x.t }, [x.id], () => {
-          if (source === 'swipe') showMark(x.id, { fromArchive: !next, wait: markWait, at: performance.now() });
+          if (source === 'swipe') showMark(x.id, { fromArchive: !next, wait: 600, collapse: 150, at: performance.now() });
           if (next) x.arch = 1; else delete x.arch;
           if (!M.items.some((y) => y.pin && !y.done && !y.arch)) M.pinOpen = false;
         });
@@ -447,7 +446,7 @@ window.AppActions = (() => {
         const k = M.hist.findIndex((h) => h.run === true && h.b.length < 2 && h.b[0][0] === v); if (x.hold && k >= 0 && chain(k).length < 2) return undo(k);
         op({ i: 'undo', a: '未完了に戻した', t: x.t }, [v], () => { delete x.done; delete x.hold; });
       },
-      swipeDone(v) { const x = find(v); if (!x || x.done) return draw(); finish([v], 'swipe'); },
+      swipeDone(v, dx) { const x = find(v); if (!x || x.done) return draw(); finish([v], 'swipe', dx); },
       qclr() { clearSearch?.(); },
       flt(v) { const f = M.flt; f.on = true; f.open = f.open === v ? '' : v; syncFlt?.(); },
       fltOpt(v, e) {

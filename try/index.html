@@ -458,7 +458,8 @@ h2 .who{font-size:20px;font-weight:700;color:var(--ink);overflow:hidden;text-ove
 .due-card .row.swiping>.chk,.due-card .row.swiping>.b,.due-card .row.sw-out>.chk,.due-card .row.sw-out>.b{background:var(--due-bg)}
 .row.swiping::before,.row.sw-out::before{opacity:0}
 .sw-bg{position:absolute;inset:0;z-index:0;display:flex;align-items:center;padding:0 20px;pointer-events:none;transition:background-color .14s ease,color .14s ease}
-.sw-bg.sw-ok{justify-content:flex-start;background:light-dark(rgba(8,115,58,.14),rgba(79,208,138,.22));color:var(--go)}
+.sw-bg.sw-ok{justify-content:flex-start;background:light-dark(rgba(8,115,58,calc(.14 + .56 * var(--pull,0))),rgba(79,208,138,calc(.22 + .4 * var(--pull,0))));color:var(--go);transition:none}
+.row.swiping:has(>.sw-ok)>.b,.row.sw-out:has(>.sw-ok.completed)>.b{align-self:stretch;transition:none}
 .sw-bg.sw-ok.hit{background:light-dark(var(--go),#08733a);color:#fff}
 .sw-bg.sw-arch{justify-content:flex-end;background:light-dark(rgba(95,100,112,.14),rgba(142,148,160,.22));color:light-dark(#5f6470,#b8bec9)}
 .sw-bg.sw-arch.hit{background:light-dark(#5f6470,#4e535e);color:#fff}
@@ -472,6 +473,10 @@ h2 .who{font-size:20px;font-weight:700;color:var(--ink);overflow:hidden;text-ove
 /* 操作した行だけを覆い、隣の行はそのまま押せる */
 .sw-bg.completed{justify-content:center;z-index:3;transition:none}
 .sw-bg.completed svg.i{width:40px;height:40px;transform:none;animation:done-pop .25s ease-out}
+.sw-bg.sw-ok.completed svg.i{animation:none;transition:none}
+.row:has(>.sw-ok.completed):not(.sw-out)>:is(.chk,.b){visibility:hidden}
+.row.sw-out>.sw-ok.completed{z-index:0}
+:is(.task-card,.memo-card)>.row:has(>.sw-ok.completed){height:100%;min-height:0}
 @keyframes done-pop{0%{transform:scale(.45)}58%{transform:scale(1.28)}100%{transform:scale(1)}}
 .chk.completed::before{content:"";position:absolute;width:440px;height:440px;border-radius:50%;background:radial-gradient(#62cb930d,#70d6a142 62%,transparent 72%);opacity:0;animation:done-wave .6s linear;animation-delay:inherit}
 .chk.completed i{position:relative;transition:none}
@@ -681,15 +686,15 @@ h2 .who{font-size:20px;font-weight:700;color:var(--ink);overflow:hidden;text-ove
 <symbol id="i-book" viewBox="0 0 24 24"><path d="M12 6c-2-1.5-5-2-8-1.5v13c3-.5 6 0 8 1.5m0-13c2-1.5 5-2 8-1.5v13c-3-.5-6 0-8 1.5M12 6v13"/></symbol>
 <symbol id="i-tabs" viewBox="0 0 24 24"><rect x="4" y="8" width="11" height="11" rx="2.5"/><path d="M9 8V6.5A2.5 2.5 0 0 1 11.5 4H17.5A2.5 2.5 0 0 1 20 6.5V12.5A2.5 2.5 0 0 1 17.5 15H15"/></symbol>
 </defs></svg>
-<script src="config.js?v=dbed02b1"></script>
-<script src="net.js?v=dbed02b1"></script>
-<script src="view.js?v=dbed02b1"></script>
-<script src="fx.js?v=dbed02b1"></script>
-<script src="guide.js?v=dbed02b1"></script>
-<script src="stats-view.js?v=dbed02b1"></script>
-<script src="stats.js?v=dbed02b1"></script>
-<script src="app-actions.js?v=dbed02b1"></script>
-<script src="app.js?v=dbed02b1"></script>
-<script src="trial.js?v=dbed02b1"></script>
+<script src="config.js?v=1769f8fd"></script>
+<script src="net.js?v=1769f8fd"></script>
+<script src="view.js?v=1769f8fd"></script>
+<script src="fx.js?v=1769f8fd"></script>
+<script src="guide.js?v=1769f8fd"></script>
+<script src="stats-view.js?v=1769f8fd"></script>
+<script src="stats.js?v=1769f8fd"></script>
+<script src="app-actions.js?v=1769f8fd"></script>
+<script src="app.js?v=1769f8fd"></script>
+<script src="trial.js?v=1769f8fd"></script>
 </body>
 </html>
